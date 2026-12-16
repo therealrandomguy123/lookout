@@ -1,0 +1,236 @@
+"use strict";
+// The start page: clock, greeting, your sites, weather and notes. Also icons and small menus.
+const $ = (id) => document.getElementById(id);
+const ICONS = {
+  plus: "M10 4v12M4 10h12", minus: "M4 10h12", cross: "M5 5l10 10M15 5L5 15", back: "M12 4l-6 6 6 6", forward: "M8 4l6 6-6 6",
+  reload: "M15.5 7A6.200 6.200 0 1 0 16.200 11M16 3.500V7.300H12.200", home: "M3.500 9.500L10 4l6.500 5.500M5.500 8.500V16h9V8.500",
+  star: "M10 3l2.100 4.500 4.900.6-3.600 3.400.9 4.900L10 14l-4.300 2.400.9-4.900L3 8.100l4.900-.6z", moon: "M16 11.800A6.500 6.500 0 1 1 8.200 4a5.200 5.200 0 0 0 7.800 7.800z",
+  split: "M3.500 4.500h13v11h-13zM10 4.500v11", full: "M4 8V4h4M12 4h4v4M16 12v4h-4M8 16H4v-4", clock: "M10 3.200a6.800 6.800 0 1 0 0 13.600 6.800 6.800 0 0 0 0-13.600M10 6.200V10l2.600 1.700",
+  gear: "M4 6h7M15 6h1M4 14h1M9 14h7M13 4.200a1.800 1.800 0 1 0 0 3.600 1.800 1.800 0 0 0 0-3.600M7 12.200a1.800 1.800 0 1 0 0 3.600 1.800 1.800 0 0 0 0-3.600",
+};
+const icon = (name) => `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
+
+// ---------- small menus, questions and dragging ----------
+function hideMenus() { $("menu").hidden = true; }
+function showMenu(e, items) {
+  $("menu").replaceChildren(...items.map(([label, run, off]) => {
+    const b = Object.assign(document.createElement("button"), { textContent: label, disabled: !!off });
+    b.setAttribute("role", "menuitem");
+    b.onclick = () => { hideMenus(); run(); };
+    return b;
+  }));
+  $("menu").hidden = false;
+  const box = $("menu").getBoundingClientRect();
+  $("menu").style.left = Math.min(e.clientX, innerWidth - box.width - 8) + "px";
+  $("menu").style.top = Math.min(e.clientY, innerHeight - box.height - 8) + "px";
+}
+addEventListener("pointerdown", (e) => { if (!$("menu").contains(e.target)) hideMenus(); });
+
+// Shows a small form. Resolves with the answers, or null if you cancel.
+function ask({ title, text = "", fields = [], yes = "OK", danger = false, run }) {
+  const box = $("ask");
+  const form = document.createElement("form");
+  form.append(Object.assign(document.createElement("h2"), { textContent: title }));
+  if (text) form.append(Object.assign(document.createElement("p"), { textContent: text }));
+  const inputs = fields.map((f) => {
+    const input = Object.assign(document.createElement("input"), { type: f.type || "text", value: f.value || "", required: f.required !== false, autocomplete: f.autocomplete || "off" });
+    const label = document.createElement("label");
+    label.append(f.label, input);
+    form.append(label);
+    return input;
+  });
+  const problem = Object.assign(document.createElement("p"), { className: "problem" });
+  problem.setAttribute("role", "alert");
+  const row = document.createElement("div");
+  row.className = "row";
+  const no = Object.assign(document.createElement("button"), { type: "button", textContent: "Cancel", className: "plain" });
+  const ok = Object.assign(document.createElement("button"), { textContent: yes, className: danger ? "main danger" : "main" });
+  row.append(no, ok);
+  form.append(problem, row);
+  box.replaceChildren(form);
+  box.showModal();
+  return new Promise((done) => {
+    let answer = null;
+    no.onclick = () => box.close();
+    box.onclose = () => done(answer);
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const values = inputs.map((i) => i.value);
+      ok.disabled = true;
+      try {
+        if (run) await run(values);
+        answer = values;
+        box.close();
+      } catch (err) {
+        problem.textContent = err.message;
+        ok.disabled = false;
+      }
+    };
+  });
+}
+// Lets you drag items of one kind into a new order.
+let dragged = null;
+function sortable(el, kind, index, move) {
+  el.addEventListener("dragstart", (e) => { dragged = { kind, from: index() }; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", ""); el.classList.add("lifted"); });
+  el.addEventListener("dragend", () => { dragged = null; el.classList.remove("lifted"); });
+  el.addEventListener("dragover", (e) => { if (dragged?.kind === kind) { e.preventDefault(); el.classList.add("drop"); } });
+  el.addEventListener("dragleave", () => el.classList.remove("drop"));
+  el.addEventListener("drop", (e) => {
+    e.preventDefault();
+    el.classList.remove("drop");
+    if (dragged?.kind === kind && dragged.from !== index()) move(dragged.from, index());
+    dragged = null;
+  });
+}
+
+// ---------- clock and greeting ----------
+function drawClock() {
+  const now = new Date();
+  $("clock").hidden = !set.showClock;
+  $("hello").hidden = !set.showDate && !set.showGreeting;
+  let time = now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", second: set.seconds ? "2-digit" : undefined, hourCycle: set.clock24 ? "h23" : "h12" });
+  if (!set.clock24) time = time.replace(/\s?[AP]M$/i, "");
+  if ($("clock").textContent !== time) $("clock").textContent = time;
+  const h = now.getHours();
+  const part = h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+  const hello = part + (set.name ? `, ${set.name}` : "");
+  const date = now.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+  const line = [set.showGreeting && `${hello}.`, set.showDate && (set.showGreeting ? `It's ${date}.` : date)].filter(Boolean).join(" ");
+  if ($("hello").textContent !== line) $("hello").textContent = line;
+}
+setInterval(() => { if (!$("start").hidden) drawClock(); }, 1000);
+
+// ---------- your sites ----------
+function drawTiles() {
+  $("tiles").hidden = !set.showTiles;
+  $("tiles").className = `size-${set.tileSize}${set.tileLabels ? "" : " nolabels"}`;
+  const items = profile.tiles.map((tile, i) => {
+    const li = document.createElement("li");
+    li.draggable = true;
+    const b = Object.assign(document.createElement("button"), { className: "tile", title: tile.url });
+    const face = document.createElement("span");
+    face.className = "face glass";
+    face.append(iconEl(tile.url, "pic", tile.title));
+    b.append(face, Object.assign(document.createElement("span"), { className: "label", textContent: tile.title }));
+    b.setAttribute("aria-label", tile.title);
+    b.onclick = (e) => (e.ctrlKey || e.metaKey ? newTab(tile.url, { behind: true }) : visit(tile.url));
+    b.onauxclick = (e) => { if (e.button === 1) newTab(tile.url, { behind: true }); };
+    li.oncontextmenu = (e) => {
+      e.preventDefault();
+      showMenu(e, [["Open in a new tab", () => newTab(tile.url)], ["Edit", () => editTile(tile)], ["Remove", () => { profile.tiles = profile.tiles.filter((t) => t !== tile); tilesChanged(); }]]);
+    };
+    sortable(li, "tile", () => i, (from, to) => { profile.tiles.splice(to, 0, profile.tiles.splice(from, 1)[0]); tilesChanged(); });
+    li.append(b);
+    return li;
+  });
+  const add = document.createElement("li");
+  const plus = Object.assign(document.createElement("button"), { className: "tile add", innerHTML: `<span class="face">${icon("plus")}</span><span class="label">Add site</span>` });
+  plus.onclick = () => editTile();
+  add.append(plus);
+  $("tiles").replaceChildren(...items, add);
+}
+function tilesChanged() { Cloud.touch("profile"); drawTiles(); draw(); }
+async function editTile(tile) {
+  await ask({
+    title: tile ? "Edit site" : "Add a site", yes: tile ? "Save" : "Add",
+    fields: [{ label: "Web address", value: tile?.url }, { label: "Name", value: tile?.title, required: false }],
+    run: async ([address, title]) => {
+      const url = /\s/.test(address.trim()) || !address.includes(".") ? null : toUrl(address);
+      if (!url) throw new Error("Type a web address, like example.com.");
+      const next = { id: tile?.id || uid(), url, title: title.trim() || hostOf(url) };
+      if (tile) Object.assign(tile, next);
+      else profile.tiles.push(next);
+      tilesChanged();
+      findIcon(url);
+    },
+  });
+}
+
+// ---------- weather ----------
+const SKY_KINDS = [[[0, 1], "Clear", "sun"], [[2], "Partly cloudy", "part"], [[3], "Cloudy", "cloud"], [[45, 48], "Fog", "fog"], [[51, 53, 55, 56, 57], "Drizzle", "rain"], [[61, 63, 65, 66, 67, 80, 81, 82], "Rain", "rain"], [[71, 73, 75, 77, 85, 86], "Snow", "snow"], [[95, 96, 99], "Thunderstorms", "storm"]];
+const SKY_ART = {
+  sun: '<circle cx="20" cy="20" r="8"/><path d="M20 4v4M20 32v4M4 20h4M32 20h4M8.700 8.700l2.800 2.800M28.500 28.500l2.800 2.800M8.700 31.300l2.800-2.800M28.500 11.500l2.800-2.800"/>',
+  moon: '<path d="M29 24A11.500 11.500 0 1 1 16 9a9.200 9.200 0 0 0 13 15z"/>',
+  part: '<circle cx="15" cy="14" r="5.500"/><path d="M15 4v2M5 14h2M8 7l1.400 1.400M12 31h17a6 6 0 0 0 .6-12 8.500 8.500 0 0 0-16-1.200A6.700 6.700 0 0 0 12 31z"/>',
+  cloud: '<path d="M11 30h18a6.500 6.500 0 0 0 .6-13 9.500 9.500 0 0 0-18-1.200A7.200 7.200 0 0 0 11 30z"/>',
+  fog: '<path d="M6 14h28M10 20h24M6 26h22"/>',
+  rain: '<path d="M11 24h18a6 6 0 0 0 .6-12 9 9 0 0 0-17-1.200A6.700 6.700 0 0 0 11 24zM13 29l-1.500 4M20 29l-1.500 4M27 29l-1.500 4"/>',
+  snow: '<path d="M11 24h18a6 6 0 0 0 .6-12 9 9 0 0 0-17-1.200A6.700 6.700 0 0 0 11 24zM13 30v.1M20 32v.1M27 30v.1M16.500 35v.1M23.500 35v.1"/>',
+  storm: '<path d="M11 24h18a6 6 0 0 0 .6-12 9 9 0 0 0-17-1.200A6.700 6.700 0 0 0 11 24zM21 22l-5 7h6l-4 7"/>',
+};
+let weather = null;
+const weatherJson = async (url) => (await tunnelFetch(url)).json();
+async function loadWeather() {
+  if (!set.showWeather || !set.city || !controller) return drawWeather();
+  const { lat, lon } = set.city;
+  const unit = set.unit === "c" ? "celsius" : "fahrenheit";
+  const id = [lat, lon, unit].join();
+  if (weather?.id === id && Date.now() - weather.at < 20 * 60_000) return drawWeather();
+  try {
+    const d = await weatherJson(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,apparent_temperature,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto&temperature_unit=${unit}`);
+    weather = { id, at: Date.now(), now: d.current, high: d.daily.temperature_2m_max[0], low: d.daily.temperature_2m_min[0] };
+    drawWeather();
+  } catch { drawWeather("The weather did not load. It will try again soon."); }
+}
+setInterval(loadWeather, 5 * 60_000);
+function drawWeather(problem = "") {
+  const box = $("weather");
+  box.hidden = !set.showWeather;
+  if (!set.city) {
+    const b = Object.assign(document.createElement("button"), { className: "plain", textContent: "Pick your city" });
+    b.onclick = pickCity;
+    box.replaceChildren(Object.assign(document.createElement("h2"), { textContent: "Weather" }), b);
+    return;
+  }
+  const place = Object.assign(document.createElement("h2"), { textContent: set.city.name });
+  if (!weather || problem) return box.replaceChildren(place, Object.assign(document.createElement("p"), { textContent: problem || "Loading the weather" }));
+  const kind = SKY_KINDS.find(([codes]) => codes.includes(weather.now.weather_code)) || [0, "Cloudy", "cloud"];
+  const art = kind[2] === "sun" && !weather.now.is_day ? "moon" : kind[2];
+  const round = (n) => Math.round(n) + "°";
+  const main = document.createElement("div");
+  main.className = "now";
+  main.innerHTML = `<svg viewBox="0 0 40 40" aria-hidden="true">${SKY_ART[art]}</svg>`;
+  main.append(Object.assign(document.createElement("strong"), { textContent: round(weather.now.temperature_2m) }));
+  const p = Object.assign(document.createElement("p"), { textContent: `${kind[1]}, feels like ${round(weather.now.apparent_temperature)}. High ${round(weather.high)}, low ${round(weather.low)}.` });
+  box.replaceChildren(place, main, p);
+}
+async function pickCity() {
+  const answer = await ask({
+    title: "Pick your city", text: "Type a city or a zip code.", yes: "Find", fields: [{ label: "City" }],
+    run: async ([name]) => {
+      if (!controller) throw new Error("Still starting. Try again in a moment.");
+      let found;
+      try { found = (await weatherJson(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name.trim().split(",")[0])}&count=6`)).results; }
+      catch { throw new Error("The weather service did not answer. Try again."); }
+      if (!found?.length) throw new Error("No city found with that name.");
+      pickCity.found = found;
+    },
+  });
+  if (!answer) return;
+  const found = pickCity.found;
+  const label = (c) => [c.name, c.admin1, c.country].filter(Boolean).join(", ");
+  const use = (c) => { set.city = { name: c.name, lat: c.latitude, lon: c.longitude }; loadWeather(); refreshSettings(); };
+  if (found.length === 1) return use(found[0]);
+  const box = $("ask");
+  box.replaceChildren(Object.assign(document.createElement("h2"), { textContent: "Which one?" }), ...found.map((c) => {
+    const b = Object.assign(document.createElement("button"), { className: "choice", textContent: label(c) });
+    b.onclick = () => { box.close(); use(c); };
+    return b;
+  }));
+  box.onclose = null;
+  box.showModal();
+}
+
+// ---------- notes ----------
+$("notepad").addEventListener("input", () => { profile.notes = $("notepad").value; Cloud.touch("profile", 2000); });
+
+function drawHome() {
+  $("start").className = set.layout;
+  $("startgo").hidden = !set.showSearch;
+  $("notes").hidden = !set.showNotes;
+  $("cards").hidden = !set.showNotes && !set.showWeather;
+  if (document.activeElement !== $("notepad")) $("notepad").value = profile.notes;
+  drawClock();
+  drawTiles();
+  loadWeather();
+}

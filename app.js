@@ -1,29 +1,37 @@
 "use strict";
-const $ = (id) => document.getElementById(id);
-const SEARCH = "https://duckduckgo.com/?q=";
-const SAVED_KEY = "lookout-saved";
-const CROSS = '<svg viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></svg>';
-
-let controller; // the browser engine, once it is running
-let current = null;
+// Tabs, the toolbar, split screen and the browser engine.
+let controller = null; // the browser engine, once it is running
+let current = null; // the tab you are using
+let split = null; // { a, b, ratio } while two tabs share the screen
+let failed = "";
+let blocked = 0;
 const tabs = [];
+const closed = [];
 
-// ---------- small helpers ----------
+// ---------- helpers ----------
+const hostOf = (url) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url || ""; } };
+function searchUrl(text) {
+  const custom = set.engine === "custom" && /^https?:\/\/.+%s/.test(set.customEngine) && set.customEngine;
+  return (custom || ENGINES[set.engine]?.url || ENGINES.ddg.url).replace("%s", () => encodeURIComponent(text));
+}
 function toUrl(text) {
   text = text.trim();
   if (!text) return null;
   if (/^https?:\/\//i.test(text)) {
-    try { return new URL(text).href; } catch { return SEARCH + encodeURIComponent(text); }
+    try { return new URL(text).href; } catch { return searchUrl(text); }
   }
-  const looksLikeSite = /^([a-z0-9-]+\.)+[a-z]{2,}(:\d+)?([/?#]\S*)?$/i.test(text);
-  if (looksLikeSite) {
+  if (/^([a-z0-9-]+\.)+[a-z]{2,}(:\d+)?([/?#]\S*)?$/i.test(text)) {
     try { return new URL("https://" + text).href; } catch {}
   }
-  return SEARCH + encodeURIComponent(text);
+  return searchUrl(text);
 }
-const hostOf = (url) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; } };
-const notice = (text) => { $("notice").textContent = text; };
-
+let toastTimer;
+function toast(text) {
+  $("toast").textContent = text;
+  $("toast").hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $("toast").hidden = true; }, 2600);
+}
 // Reads the real address back out of a page running inside the engine.
 function decode(tab, href) {
   const prefix = location.origin + tab.frame.prefix;
@@ -35,116 +43,209 @@ function decode(tab, href) {
     return /^https?:$/.test(url.protocol) ? url.href : null;
   } catch { return null; }
 }
-
-// ---------- saved pages ----------
-const firstPlaces = [
-  { title: "Wikipedia", url: "https://en.wikipedia.org/" },
-  { title: "YouTube", url: "https://www.youtube.com/" },
-  { title: "Reddit", url: "https://www.reddit.com/" },
-  { title: "GitHub", url: "https://github.com/" },
-];
-let saved = firstPlaces;
-try { saved = JSON.parse(localStorage.getItem(SAVED_KEY)) || firstPlaces; } catch {}
-function keepSaved() {
-  try { localStorage.setItem(SAVED_KEY, JSON.stringify(saved)); } catch {}
-  drawPlaces();
-  draw();
+// Fetches a small file through the tunnel, the same way pages travel.
+async function tunnelFetch(url, hops = 0) {
+  const res = await controller.transport.request(new URL(url), "GET", null, [["User-Agent", navigator.userAgent], ["Accept", "*/*"]], undefined);
+  const head = new Headers(res.headers);
+  if (res.status >= 300 && res.status < 400 && head.get("location") && hops < 4) return tunnelFetch(new URL(head.get("location"), url).href, hops + 1);
+  if (res.status !== 200) throw new Error("status " + res.status);
+  return new Response(res.body, { headers: { "Content-Type": head.get("content-type") || "" } });
 }
-function drawPlaces() {
-  $("places").replaceChildren(...saved.map((place) => {
-    const li = document.createElement("li");
-    const open = Object.assign(document.createElement("button"), { className: "open", textContent: place.title, title: place.url });
-    open.onclick = () => visit(place.url);
-    const shut = Object.assign(document.createElement("button"), { className: "shut", innerHTML: CROSS, title: "Remove" });
-    shut.setAttribute("aria-label", `Remove ${place.title}`);
-    shut.onclick = () => { saved = saved.filter((p) => p !== place); keepSaved(); };
-    li.append(open, shut);
-    return li;
-  }));
+
+// ---------- site icons ----------
+const iconTried = new Set();
+async function findIcon(pageUrl, iconUrl) {
+  const host = hostOf(pageUrl);
+  if (!host || profile.icons[host] || iconTried.has(host + (iconUrl || "")) || !controller) return;
+  iconTried.add(host + (iconUrl || ""));
+  try {
+    const blob = await (await tunnelFetch(iconUrl || new URL("/favicon.ico", pageUrl).href)).blob();
+    if (blob.size > 400_000 || !blob.size) return;
+    const img = new Image();
+    img.src = URL.createObjectURL(blob);
+    await img.decode();
+    const c = Object.assign(document.createElement("canvas"), { width: 64, height: 64 });
+    c.getContext("2d").drawImage(img, 0, 0, 64, 64);
+    URL.revokeObjectURL(img.src);
+    profile.icons[host] = c.toDataURL("image/png");
+    const keep = Object.keys(profile.icons);
+    const used = new Set([...profile.tiles, ...tabs].map((x) => hostOf(x.url)));
+    for (const h of keep) if (Object.keys(profile.icons).length > 150 && !used.has(h)) delete profile.icons[h];
+    Cloud.touch("profile");
+    drawTiles();
+  } catch {}
+}
+function iconEl(url, className = "fav", name = hostOf(url)) {
+  const data = profile.icons[hostOf(url)];
+  if (data) return Object.assign(document.createElement("img"), { src: data, alt: "", className });
+  const span = Object.assign(document.createElement("span"), { className: className + " letter", textContent: (name[0] || "?").toUpperCase() });
+  let n = 0;
+  for (const ch of hostOf(url)) n = (n * 31 + ch.charCodeAt(0)) % 80;
+  span.style.setProperty("--shift", n - 40 + "deg");
+  return span;
 }
 
 // ---------- tabs ----------
-function newTab(url) {
-  const tab = { title: "New tab", url: null, trail: [], at: -1, loading: false, frame: null };
+function newTab(url, { behind = false, after = null, title = "", pinned = false, quiet = false } = {}) {
+  const tab = { id: uid(), title: title || (url ? hostOf(url) : "New tab"), url: url || null, pinned, trail: url ? [url] : [], at: url ? 0 : -1, loading: false, frame: null };
   tab.el = document.createElement("div");
   tab.el.className = "tab";
+  tab.el.draggable = true;
   tab.pick = Object.assign(document.createElement("button"), { className: "pick" });
   tab.pick.setAttribute("role", "tab");
   tab.pick.onclick = () => select(tab);
-  const shut = Object.assign(document.createElement("button"), { className: "shut", innerHTML: CROSS, title: "Close tab" });
+  tab.mark = document.createElement("span");
+  tab.name = document.createElement("span");
+  tab.name.className = "name";
+  tab.pick.append(tab.mark, tab.name);
+  const shut = Object.assign(document.createElement("button"), { className: "shut", innerHTML: icon("cross") });
   shut.setAttribute("aria-label", "Close tab");
   shut.onclick = () => closeTab(tab);
   tab.el.append(tab.pick, shut);
   tab.el.onauxclick = (e) => { if (e.button === 1) closeTab(tab); };
-  $("tabs").append(tab.el);
-  tabs.push(tab);
-  select(tab);
-  if (url) load(tab, url);
+  tab.el.oncontextmenu = (e) => { e.preventDefault(); tabMenu(tab, e); };
+  sortable(tab.el, "tab", () => tabs.indexOf(tab), (from, to) => {
+    tabs.splice(to, 0, tabs.splice(from, 1)[0]);
+    placeTabs();
+  });
+  const from = after ? tabs.indexOf(after) : set.newTabNext && current ? tabs.indexOf(current) : -1;
+  tabs.splice(from < 0 ? tabs.length : from + 1, 0, tab);
+  placeTabs();
+  if (quiet) return tab;
+  if (behind && current) {
+    if (url) load(tab, url, 0);
+    draw();
+    toast("Opened in a new tab");
+  } else select(tab);
   return tab;
 }
+function placeTabs() {
+  tabs.sort((a, b) => Number(b.pinned) - Number(a.pinned)); // pinned tabs stay first
+  $("tabs").replaceChildren(...tabs.map((t) => t.el));
+}
 function select(tab) {
+  if (split && tab !== split.a && tab !== split.b) split[current === split.b ? "b" : "a"] = tab;
   current = tab;
+  for (const t of split ? [split.a, split.b] : [tab]) wakeTab(t);
   draw(true);
   tab.el.scrollIntoView({ block: "nearest", inline: "nearest" });
-  if (!tab.url) $("startaddress").focus();
+  if (!tab.url && !document.querySelector("dialog[open]")) $(set.showSearch ? "startaddress" : "address").focus();
+}
+// Tabs brought back from last time only load once you look at them.
+function wakeTab(tab) {
+  if (tab.url && !tab.frame && controller) load(tab, tab.url, tab.at);
+}
+function dropFrame(tab) {
+  if (!tab.frame) return;
+  tab.frame.element.remove();
+  controller.frames = controller.frames.filter((f) => f !== tab.frame);
+  tab.frame = null;
 }
 function closeTab(tab) {
+  if (split && (tab === split.a || tab === split.b)) {
+    current = tab === split.a ? split.b : split.a;
+    split = null;
+  }
   const i = tabs.indexOf(tab);
+  if (i < 0) return;
+  if (tab.url) closed.push({ url: tab.url, title: tab.title });
   tabs.splice(i, 1);
   tab.el.remove();
-  if (tab.frame) {
-    tab.frame.element.remove();
-    controller.frames = controller.frames.filter((f) => f !== tab.frame);
-  }
-  if (!tabs.length) newTab();
-  else if (current === tab) select(tabs[Math.min(i, tabs.length - 1)]);
+  dropFrame(tab);
+  if (!tabs.length) return void newTab();
+  select(current === tab ? tabs[Math.min(i, tabs.length - 1)] : current);
+}
+function goStart(tab) {
+  dropFrame(tab);
+  Object.assign(tab, { url: null, trail: [], at: -1, title: "New tab", loading: false, seen: null });
+  select(tab);
+}
+function tabMenu(tab, e) {
+  showMenu(e, [
+    ["Reload", () => tab.url && load(tab, tab.url, tab.at)],
+    ["Duplicate", () => newTab(tab.url, { after: tab })],
+    [tab.pinned ? "Unpin" : "Pin", () => { tab.pinned = !tab.pinned; placeTabs(); draw(); }],
+    split ? ["Close split screen", () => toggleSplit()] : ["Open beside this tab", () => toggleSplit(tab), tab === current],
+    ["Close other tabs", () => { for (const t of tabs.filter((t) => t !== tab && !t.pinned)) closeTab(t); }, tabs.length < 2],
+    ["Close", () => closeTab(tab)],
+  ]);
 }
 
+// ---------- blocking ads and trackers ----------
+const AD_HOSTS = new Set(("doubleclick.net googlesyndication.com googleadservices.com google-analytics.com googletagmanager.com googletagservices.com adservice.google.com " +
+  "amazon-adsystem.com adnxs.com adsrvr.org criteo.com criteo.net taboola.com outbrain.com rubiconproject.com pubmatic.com openx.net casalemedia.com indexww.com " +
+  "advertising.com moatads.com scorecardresearch.com quantserve.com quantcount.com hotjar.com mouseflow.com fullstory.com mixpanel.com segment.io amplitude.com " +
+  "bluekai.com demdex.net everesttech.net krxd.net rlcdn.com agkn.com exelator.com tapad.com mathtag.com turn.com yieldmo.com sharethrough.com smartadserver.com " +
+  "teads.tv triplelift.com 3lift.com 33across.com sovrn.com lijit.com gumgum.com media.net adform.net adroll.com zedo.com popads.net popcash.net propellerads.com " +
+  "exoclick.com juicyads.com adcolony.com applovin.com inmobi.com branch.io chartbeat.com chartbeat.net newrelic.com nr-data.net clarity.ms " +
+  "connect.facebook.net ads-twitter.com analytics.twitter.com analytics.tiktok.com bat.bing.com").split(" "));
+function isAd(host) {
+  for (let h = host; h.includes("."); h = h.slice(h.indexOf(".") + 1)) if (AD_HOSTS.has(h)) return true;
+  return false;
+}
+
+// ---------- loading pages ----------
 function makeFrame(tab) {
   const el = document.createElement("iframe");
   el.title = "Web page";
-  el.allow = "fullscreen; autoplay; clipboard-write; encrypted-media; picture-in-picture";
-  el.addEventListener("load", () => { tab.loading = false; watch(tab); draw(); });
+  el.allow = "fullscreen; autoplay; clipboard-write; encrypted-media; picture-in-picture; gamepad";
+  el.addEventListener("load", () => { tab.loading = false; watch(tab); shade(tab); draw(); });
   $("stage").append(el);
-  tab.frame = controller.createFrame(el);
+  const frame = (tab.frame = controller.createFrame(el));
+  const { Tap, ScramjetHeaders } = $scramjet;
 
-  // Links and pop-ups that ask for a new window open as a tab here.
-  $scramjet.Tap.tap(tab.frame.hooks.init.post, ({ window: win, client }) => {
+  Tap.tap(frame.hooks.init.post, ({ window: win, client, isTopLevel }) => {
     const inside = (href) => { try { return new URL(href, client.url).href; } catch { return null; } };
+    let clickedAt = 0; // a real click or key press inside this page
+    // Links and pop-ups that ask for a new window open as a tab here.
     win.open = (href) => {
       const url = href ? inside(String(href)) : null;
-      if (url && /^https?:/.test(url)) newTab(url);
+      if (!url || !/^https?:/.test(url)) return null;
+      if (set.blockPopups && Date.now() - clickedAt > 2000) toast("Blocked a pop-up");
+      else newTab(url, { after: tab, behind: set.linksBehind });
       return null;
     };
     win.document.addEventListener("click", (e) => {
       if (e.defaultPrevented || e.button) return;
       const a = e.composedPath().find((n) => n.tagName === "A" && n.hasAttribute?.("href"));
-      if (!a) return;
-      const target = (a.getAttribute("target") || "").toLowerCase();
-      if (target !== "_blank" && !e.ctrlKey && !e.metaKey) return;
+      const target = (a?.getAttribute("target") || "").toLowerCase();
+      if (!a || (target !== "_blank" && !e.ctrlKey && !e.metaKey)) return;
       const url = inside(a.getAttribute("href"));
       if (!url || !/^https?:/.test(url)) return;
       e.preventDefault();
-      newTab(url);
+      newTab(url, { after: tab, behind: set.linksBehind || e.ctrlKey || e.metaKey });
     });
+    win.document.addEventListener("pointerup", () => { clickedAt = Date.now(); }, true);
+    win.document.addEventListener("keydown", () => { clickedAt = Date.now(); }, true);
+    win.document.addEventListener("pointerdown", () => {
+      hideMenus();
+      if (split && current !== tab) { current = tab; draw(true); }
+    }, true);
+    win.addEventListener("keydown", onKey, true);
+    if (isTopLevel) shade(tab);
+  });
+
+  Tap.tap(frame.hooks.fetch.intercept, ({ parsed }, props) => {
+    if (!set.blockAds || parsed.destination === "iframe" || parsed.destination === "document" || !isAd(parsed.url.hostname)) return;
+    blocked++;
+    const headers = ScramjetHeaders.fromRawHeaders([["Content-Type", parsed.destination === "script" ? "text/javascript" : "text/plain"], ["Access-Control-Allow-Origin", "*"]]);
+    props.response = { body: "", headers, status: 200, statusText: "OK" };
   });
 
   // A plain page in place of a raw error when a site cannot be reached.
-  $scramjet.Tap.tap(tab.frame.hooks.error.request, ({ rawrequest, error }, props) => {
+  Tap.tap(frame.hooks.error.request, ({ rawrequest, error }, props) => {
     if (rawrequest.destination !== "iframe" && rawrequest.destination !== "document") return;
     console.warn("Page failed to load:", error);
+    const c = THEMES[set.theme] || THEMES.galaxy;
     props.suppressError = true;
     props.setResponse = {
-      status: 502,
-      statusText: "Could not open page",
-      headers: [["Content-Type", "text/html; charset=utf-8"]],
+      status: 502, statusText: "Could not open page", headers: [["Content-Type", "text/html; charset=utf-8"]],
       body: `<!doctype html><meta charset="utf-8"><title>Page did not open</title>
-<style>body{font:18px/1.5 system-ui,sans-serif;color:#0c2b30;background:#dfeceb;display:grid;place-content:center;min-height:90vh;margin:0;padding:24px}h1{margin:0 0 8px;font-size:34px}p{margin:0;max-width:46ch}</style>
+<style>body{font:18px/1.55 system-ui,sans-serif;color:${c.ink};background:linear-gradient(160deg,${c.colors.mid},${c.colors.deep}) fixed;display:grid;place-content:center;min-height:90vh;margin:0;padding:24px}h1{margin:0 0 10px;font-size:32px}p{margin:0;max-width:46ch;color:${c.soft}}</style>
 <div><h1>This page did not open</h1><p>Check the address for typos, then press Reload. If it keeps happening, the site may be down or may block visitors who come through a proxy.</p></div>`,
     };
   });
 }
-
 function load(tab, url, step) {
   if (!controller) return;
   if (!tab.frame) makeFrame(tab);
@@ -155,21 +256,22 @@ function load(tab, url, step) {
     }
   } else tab.at = step;
   tab.expect = true; // the next address we see is this load, maybe redirected
+  if (tab.url !== url || !tab.title) tab.title = hostOf(url);
   tab.url = url;
-  tab.title = hostOf(url);
   tab.loading = true;
+  tab.seen = null;
   tab.from = tab.frame.element.contentWindow?.document;
   tab.frame.go(url);
-  draw(true);
+  draw(tab === current);
 }
-function visit(text) {
+function visit(text, tab = current) {
   const url = toUrl(text);
   if (!url) return;
-  if (!controller) return notice(failed || "Still starting. Try again in a moment.");
-  load(current, url);
+  if (!controller) return toast(failed || "Still starting. Try again in a moment.");
+  load(tab, url);
 }
 
-// Keeps the address bar, title and back/forward in step with the page.
+// Keeps the address bar, title, history and back/forward in step with the page.
 function watch(tab) {
   if (!tab.frame || !tab.url) return;
   let url, doc;
@@ -193,23 +295,138 @@ function watch(tab) {
   tab.title = doc.title || hostOf(url);
   if (doc.readyState === "loading") tab.loading = true;
   else if (doc.readyState === "complete") tab.loading = false;
+  if (doc.readyState === "loading" || tab.title === "Page did not open") return;
+
+  if (tab.seen !== url) {
+    tab.seen = url;
+    tab.entry = null;
+    let link = null;
+    try {
+      const raw = doc.querySelector('link[rel~="icon"]')?.getAttribute("href");
+      if (raw) link = new URL(raw, url).href;
+    } catch {}
+    findIcon(url, link && /^https?:/.test(link) ? link : undefined);
+    if (set.keepHistory) {
+      if (profile.history[0]?.u === url) tab.entry = profile.history[0];
+      else profile.history.unshift((tab.entry = { u: url, t: tab.title, d: Date.now() }));
+      if (profile.history.length > 3000) profile.history.length = 3000;
+      Cloud.touch("profile", 6000);
+    }
+  } else if (tab.entry && tab.entry.t !== tab.title) {
+    tab.entry.t = tab.title;
+    Cloud.touch("profile", 6000);
+  }
 }
 
-let shown;
+// ---------- dark pages and zoom ----------
+// Flips light pages to dark, then flips pictures back. Pages that are already dark are left alone.
+function shade(tab) {
+  const el = tab.frame?.element;
+  let doc;
+  try { doc = el.contentDocument; } catch {}
+  if (!doc?.documentElement) return;
+  let on = set.dark;
+  if (on && doc.body && doc.readyState !== "loading") {
+    for (const node of [doc.body, doc.documentElement]) {
+      const c = doc.defaultView.getComputedStyle(node).backgroundColor.match(/[\d.]+/g)?.map(Number);
+      if (!c || c[3] === 0) continue;
+      on = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11 > 90;
+      break;
+    }
+  }
+  let style = doc.getElementById("lookout-shade");
+  if (on && !style) {
+    style = doc.createElement("style");
+    style.id = "lookout-shade";
+    style.textContent = "img,video,canvas,picture,iframe,embed,[style*='background-image']{filter:invert(1) hue-rotate(180deg)!important}picture img{filter:none!important}";
+    doc.documentElement.append(style);
+  } else if (!on) style?.remove();
+  el.classList.toggle("shaded", on);
+}
+const zoomOf = (tab) => (set.siteZoom && profile.zooms[hostOf(tab.url)]) || set.zoom;
+function zoomBy(step) {
+  if (!current.url) return;
+  const steps = [30, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300];
+  const now = zoomOf(current);
+  const next = step === 0 ? set.zoom : step > 0 ? steps.find((z) => z > now) : steps.findLast((z) => z < now);
+  if (!next) return;
+  if (!set.siteZoom) set.zoom = step === 0 ? 100 : next;
+  else if (next === set.zoom) delete profile.zooms[hostOf(current.url)];
+  else profile.zooms[hostOf(current.url)] = next;
+  Cloud.touch("profile");
+  draw();
+  toast(`Zoom ${zoomOf(current)}%`);
+}
+
+// ---------- split screen ----------
+function toggleSplit(partner) {
+  if (split) split = null;
+  else {
+    const b = partner && partner !== current ? partner : tabs.find((t) => t !== current && t.url) || newTab(null, { quiet: true });
+    split = { a: current, b, ratio: 0.5 };
+    wakeTab(b);
+  }
+  draw(true);
+}
+$("divider").onpointerdown = (e) => {
+  $("divider").setPointerCapture(e.pointerId);
+  document.body.classList.add("dragging");
+  const box = $("stage").getBoundingClientRect();
+  $("divider").onpointermove = (m) => {
+    split.ratio = Math.min(0.85, Math.max(0.15, (m.clientX - box.left) / box.width));
+    draw();
+  };
+  $("divider").onpointerup = $("divider").onpointercancel = () => {
+    document.body.classList.remove("dragging");
+    $("divider").onpointermove = null;
+  };
+};
+
+// ---------- drawing ----------
+let shown, savedTabs = "";
 function draw(force) {
   if (!current) return;
+  const panes = split ? [[split.a, 0, split.ratio], [split.b, split.ratio, 1 - split.ratio]] : [[current, 0, 1]];
+  let startPane = null;
   for (const tab of tabs) {
     const on = tab === current;
     tab.el.classList.toggle("on", on);
+    tab.el.classList.toggle("beside", !!split && !on && (tab === split.a || tab === split.b));
+    tab.el.classList.toggle("pinned", tab.pinned);
     tab.pick.setAttribute("aria-selected", on);
-    if (tab.pick.textContent !== tab.title) tab.pick.textContent = tab.pick.title = tab.title;
-    if (tab.frame) tab.frame.element.hidden = !on || !tab.url;
+    if (tab.name.textContent !== tab.title) tab.name.textContent = tab.pick.title = tab.title;
+    const face = tab.loading ? "busy" : !tab.url || !(set.tabIcons || tab.pinned) ? "" : hostOf(tab.url) + !!profile.icons[hostOf(tab.url)];
+    if (tab.face !== face) {
+      tab.face = face;
+      tab.mark.className = face === "busy" ? "spinner" : "";
+      tab.mark.replaceChildren(...(face && face !== "busy" ? [iconEl(tab.url)] : []));
+    }
+    const pane = panes.find((p) => p[0] === tab);
+    if (pane && !tab.url && (!startPane || on)) startPane = pane;
+    if (!tab.frame) continue;
+    const el = tab.frame.element;
+    el.hidden = !pane || !tab.url;
+    if (pane) {
+      el.style.setProperty("--l", pane[1] * 100 + "%");
+      el.style.setProperty("--w", pane[2] * 100 + "%");
+      el.style.setProperty("--z", zoomOf(tab) / 100);
+      el.classList.toggle("focus", !!split && on);
+    }
   }
-  $("start").hidden = !!current.url;
-  $("back").disabled = current.at < 0;
-  $("forward").disabled = current.at >= current.trail.length - 1;
-  $("reload").disabled = $("star").disabled = !current.url;
-  $("star").setAttribute("aria-pressed", saved.some((p) => p.url === current.url));
+  $("start").hidden = !startPane;
+  if (startPane) Object.assign($("start").style, { left: startPane[1] * 100 + "%", width: startPane[2] * 100 + "%" });
+  Sky.sleep(!startPane);
+  $("divider").hidden = !split;
+  if (split) $("divider").style.left = split.ratio * 100 + "%";
+
+  const button = (name) => document.querySelector(`[data-do="${name}"]`);
+  button("back").disabled = current.at < 0;
+  button("forward").disabled = current.at >= current.trail.length - 1;
+  button("reload").disabled = button("star").disabled = !current.url;
+  button("star").classList.toggle("lit", profile.tiles.some((p) => p.url === current.url));
+  button("dark").classList.toggle("lit", set.dark);
+  button("split").classList.toggle("lit", !!split);
+  $("zoomnow").textContent = zoomOf(current) + "%";
   $("progress").hidden = !current.loading;
   const address = $("address");
   if (force || (shown !== current.url && document.activeElement !== address)) {
@@ -218,62 +435,179 @@ function draw(force) {
   }
   document.title = current.url ? `${current.title} - Lookout` : "Lookout";
 }
-setInterval(() => { tabs.forEach(watch); draw(); }, 300);
+function rememberTabs() {
+  const list = tabs.filter((t) => t.url).map(({ url, title, pinned }) => ({ url, title, pinned }));
+  const active = tabs.filter((t) => t.url).indexOf(current);
+  const now = JSON.stringify([list.map((t) => t.url + t.pinned), active]);
+  if (now === savedTabs) return;
+  savedTabs = now;
+  profile.tabs = list;
+  profile.active = active;
+  Cloud.touch("profile", 4000);
+}
 
-// ---------- controls ----------
-$("newtab").onclick = () => newTab();
-$("back").onclick = () => {
-  if (current.at > 0) return load(current, current.trail[current.at - 1], current.at - 1);
-  current.frame.element.remove(); // first page: go back to the start page
-  controller.frames = controller.frames.filter((f) => f !== current.frame);
-  Object.assign(current, { frame: null, url: null, at: -1, title: "New tab", loading: false });
-  select(current);
+// ---------- things you can do, from buttons or keys ----------
+const actions = {
+  newTab: () => newTab(), closeTab: () => closeTab(current),
+  reopen: () => { const t = closed.pop(); t ? newTab(t.url, { title: t.title }) : toast("No closed tabs to bring back"); },
+  nextTab: () => select(tabs[(tabs.indexOf(current) + 1) % tabs.length]),
+  prevTab: () => select(tabs[(tabs.indexOf(current) + tabs.length - 1) % tabs.length]),
+  address: () => { window.focus(); $("address").focus(); $("address").select(); },
+  back: () => { if (current.at > 0) load(current, current.trail[current.at - 1], current.at - 1); else if (current.url) goStart(current); },
+  forward: () => { if (current.at < current.trail.length - 1) load(current, current.trail[current.at + 1], current.at + 1); },
+  reload: () => { if (current.url) load(current, current.url, current.at); },
+  home: () => (set.homePage && set.startup === "page" ? visit(set.homePage) : goStart(current)),
+  split: () => toggleSplit(), zoomIn: () => zoomBy(1), zoomOut: () => zoomBy(-1), zoomReset: () => zoomBy(0),
+  dark: () => { set.dark = !set.dark; tabs.forEach(shade); draw(); toast(set.dark ? "Dark pages on" : "Dark pages off"); },
+  star: () => {
+    const { url, title } = current;
+    if (!url) return;
+    const had = profile.tiles.some((p) => p.url === url);
+    profile.tiles = had ? profile.tiles.filter((p) => p.url !== url) : [...profile.tiles, { id: uid(), url, title }];
+    Cloud.touch("profile");
+    drawTiles();
+    draw();
+    toast(had ? "Removed from your start page" : "Added to your start page");
+  },
+  history: () => openHistory(), settings: () => openSettings(),
+  full: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()),
 };
-$("forward").onclick = () => load(current, current.trail[current.at + 1], current.at + 1);
-$("reload").onclick = () => load(current, current.url, current.at);
-$("go").onsubmit = (e) => { e.preventDefault(); $("address").blur(); visit($("address").value); };
+for (const b of document.querySelectorAll("[data-icon]")) b.innerHTML = icon(b.dataset.icon);
+for (const b of document.querySelectorAll("[data-do]")) b.onclick = () => actions[b.dataset.do]();
+
+function keyName(e) {
+  const k = { BracketLeft: "[", BracketRight: "]", Equal: "=", Minus: "-", Comma: ",", Period: ".", Slash: "/", Semicolon: ";", Quote: "'", Backquote: "`", Backslash: "\\", Space: "Space" }[e.code]
+    || e.code.replace(/^(Key|Digit|Numpad)(?=.$)/, "").replace("NumpadAdd", "=").replace("NumpadSubtract", "-").replace("NumpadEnter", "Enter");
+  if (/^(Control|Alt|Shift|Meta)/.test(k) || !k) return "";
+  return [e.ctrlKey && "Ctrl", e.metaKey && "Meta", e.altKey && "Alt", e.shiftKey && "Shift", k].filter(Boolean).join("+");
+}
+function onKey(e) {
+  if (!set.keysOn || e.repeat || document.querySelector("dialog[open]")) return;
+  const name = keyName(e);
+  if (!name) return;
+  const digit = /^Alt\+([1-9])$/.exec(name);
+  const action = Object.keys(ACTIONS).find((a) => keyFor(a) === name);
+  if (!action && !digit) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (action) actions[action]();
+  else if (tabs.length) select(tabs[Math.min(digit[1] === "9" ? 99 : digit[1] - 1, tabs.length - 1)]);
+}
+addEventListener("keydown", onKey, true);
+
+// ---------- address bar suggestions ----------
+function attachSuggest(input, go) {
+  const list = $("suggest");
+  let at = -1;
+  const hide = () => { list.hidden = true; at = -1; };
+  input.addEventListener("input", () => {
+    const words = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!set.suggest || !words.length) return hide();
+    const seen = new Set();
+    const hits = [...profile.tiles.map((t) => ({ u: t.url, t: t.title })), ...profile.history].filter(({ u, t }) => {
+      const hay = (u + " " + t).toLowerCase();
+      return !seen.has(u) && words.every((w) => hay.includes(w)) && seen.add(u);
+    }).slice(0, 6);
+    if (!hits.length) return hide();
+    at = -1;
+    list.replaceChildren(...hits.map((h) => {
+      const li = document.createElement("li");
+      li.append(iconEl(h.u), Object.assign(document.createElement("b"), { textContent: h.t || hostOf(h.u) }), Object.assign(document.createElement("span"), { textContent: hostOf(h.u) }));
+      li.onpointerdown = (e) => { e.preventDefault(); hide(); input.blur(); go(h.u); };
+      li.dataset.url = h.u;
+      return li;
+    }));
+    const box = (input.form || input).getBoundingClientRect();
+    Object.assign(list.style, { left: box.left + "px", top: box.bottom + 6 + "px", width: box.width + "px" });
+    list.hidden = false;
+  });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") hide();
+    if (list.hidden || !["ArrowDown", "ArrowUp"].includes(e.key)) return;
+    e.preventDefault();
+    const items = [...list.children];
+    at = (at + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+    items.forEach((li, i) => li.classList.toggle("on", i === at));
+    input.value = items[at].dataset.url;
+  });
+  input.addEventListener("blur", hide);
+  input.form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    hide();
+    input.blur();
+    go(input.value);
+    if (input !== $("address")) input.value = "";
+  });
+}
+attachSuggest($("address"), (text) => visit(text));
+attachSuggest($("startaddress"), (text) => visit(text));
 $("address").onfocus = () => $("address").select();
-$("startgo").onsubmit = (e) => { e.preventDefault(); visit($("startaddress").value); $("startaddress").value = ""; };
-$("star").onclick = () => {
-  const { url, title } = current;
-  saved = saved.some((p) => p.url === url) ? saved.filter((p) => p.url !== url) : [...saved, { url, title }];
-  keepSaved();
-};
-$("full").onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
-addEventListener("blur", () => { $("menu").open = false; });
-addEventListener("pointerdown", (e) => { if (!$("menu").contains(e.target)) $("menu").open = false; });
-$("clear").onclick = async () => {
-  if (!confirm("Clear cookies and site data, and close every tab? Your saved pages stay.")) return;
-  for (const tab of tabs) tab.frame?.element.remove();
-  const keep = JSON.stringify(saved);
-  localStorage.clear();
-  sessionStorage.clear();
-  localStorage.setItem(SAVED_KEY, keep);
-  controller?.cookieJar.clear();
-  await controller?.persistCookies();
-  for (const { name } of (await indexedDB.databases?.()) || []) {
-    if (name !== "__scramjet_controller") indexedDB.deleteDatabase(name);
+
+addEventListener("blur", () => setTimeout(() => {
+  const tab = tabs.find((t) => t.frame && t.frame.element === document.activeElement);
+  if (tab) hideMenus();
+}));
+
+// ---------- applying your settings ----------
+function applySettings() {
+  const theme = THEMES[set.theme] || THEMES.galaxy;
+  const accent = /^#[0-9a-f]{6}$/i.test(set.accent) ? set.accent : theme.accent;
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(accent.slice(i, i + 2), 16));
+  const root = document.documentElement.style;
+  const vars = {
+    "--accent": accent, "--on-accent": r * 0.3 + g * 0.59 + b * 0.11 > 120 ? "#120a22" : "#ffffff", "--glass": theme.glass, "--ink": theme.ink, "--soft": theme.soft, "--deep": theme.colors.deep,
+    "--alpha": (0.9 - set.clear * 0.0078).toFixed(3), "--blur": set.blur + "px", "--r": set.corners + "px", "--dim": set.pictureDim / 100,
+  };
+  for (const [k, v] of Object.entries(vars)) root.setProperty(k, v);
+  root.fontSize = (16 * set.size) / 100 + "px";
+  document.querySelector("[name=theme-color]").content = theme.colors.deep;
+  document.body.classList.toggle("side", set.tabSide === "left");
+  document.body.classList.toggle("compact", set.compact);
+  const usePicture = set.background === "picture" && !!picture;
+  $("wall").hidden = !usePicture;
+  $("wall").style.backgroundImage = usePicture ? `url("${picture}")` : "";
+  Sky.set({
+    mode: usePicture ? "picture" : set.background === "picture" ? "live" : set.background,
+    stars: set.stars, glow: set.glow, speed: set.speed, shooting: set.shooting, parallax: set.parallax, colors: theme.colors,
+    spot: set.layout === "center" ? [0.5, 0.74] : [0.72, 0.38],
+  });
+  for (const el of document.querySelectorAll("[data-show]")) el.hidden = !set[el.dataset.show];
+  for (const el of document.querySelectorAll("[data-do]")) {
+    const name = ACTIONS[el.dataset.do]?.[0];
+    if (name) el.title = set.keysOn && keyFor(el.dataset.do) ? `${name} (${keyFor(el.dataset.do)})` : name;
   }
-  for (const name of await caches.keys()) await caches.delete(name);
-  location.reload();
-};
+  for (const t of tabs) t.face = null;
+  drawHome();
+  draw();
+}
 
-// ---------- start page ----------
-const hour = new Date().getHours();
-document.documentElement.dataset.hour = hour < 5 || hour >= 20 ? "night" : hour < 8 ? "dawn" : hour >= 17 ? "dusk" : "day";
-$("bolts").innerHTML = Array.from({ length: 8 }, (_, i) => {
-  const a = (i + 0.5) * (Math.PI / 4);
-  return `<circle cx="${300 + 268 * Math.cos(a)}" cy="${300 + 268 * Math.sin(a)}" r="9"/>`;
-}).join("");
-drawPlaces();
-newTab();
-
-// ---------- start the engine ----------
-let failed = "";
+// ---------- starting up ----------
+Sky.start($("sky"), { spot: [0.72, 0.38] });
 (async () => {
-  if (!("serviceWorker" in navigator)) {
-    throw new Error("This browser blocks a feature the site needs. Use a normal (not private) window, and open the site with https.");
+  try {
+    await Cloud.open();
+  } catch (e) {
+    if (e.status === 401) {
+      await Vault.json("logout", {}).catch(() => {});
+      return location.reload();
+    }
+    document.body.classList.remove("loading");
+    $("start").hidden = false;
+    $("hero").replaceChildren(Object.assign(document.createElement("p"), { id: "notice", textContent: `${e.message} Then reload this page.` }));
+    $("cards").hidden = true;
+    return;
   }
+  trimHistory();
+  const old = profile.tabs || [];
+  applySettings();
+  if (set.startup === "restore" && old.length) {
+    for (const t of old) newTab(t.url, { title: t.title, pinned: t.pinned, quiet: true });
+    select(tabs[profile.active] || newTab(null, { quiet: true }));
+  } else newTab();
+  document.body.classList.remove("loading");
+  setInterval(() => { tabs.forEach(watch); draw(); rememberTabs(); }, 300);
+
+  if (!("serviceWorker" in navigator)) throw new Error("This browser blocks a feature the site needs. Use a normal (not private) window, and open the site with https.");
   const reg = await navigator.serviceWorker.register("/sw.js");
   await navigator.serviceWorker.ready;
   if (!navigator.serviceWorker.controller) {
@@ -282,15 +616,19 @@ let failed = "";
       setTimeout(done, 3000);
     });
   }
-  const tunnel = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/wisp/`;
   const engine = new $scramjetController.Controller({
     serviceworker: navigator.serviceWorker.controller || reg.active,
-    transport: new LibcurlTransport.LibcurlClient({ wisp: tunnel }),
+    transport: new LibcurlTransport.LibcurlClient({ wisp: `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/wisp/` }),
   });
   await engine.wait();
+  await Cloud.startSites(engine);
   controller = engine;
+  for (const t of split ? [split.a, split.b] : [current]) wakeTab(t);
+  if (set.startup === "page" && set.homePage && !current.url) visit(set.homePage);
+  loadWeather();
+  for (const t of profile.tiles) findIcon(t.url);
 })().catch((e) => {
   console.error(e);
   failed = e.message.startsWith("This browser") ? e.message : "The browser could not start. Reload the page to try again.";
-  notice(failed);
+  $("notice").textContent = failed;
 });

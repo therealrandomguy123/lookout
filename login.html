@@ -4,20 +4,27 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0619">
 <title>Lookout</title>
 <link rel="icon" href="/icon.svg">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body class="login">
-<main>
-  <img src="/icon.svg" alt="" width="88" height="88">
+<canvas id="sky" aria-hidden="true"></canvas>
+<main class="glass">
   <h1>Lookout</h1>
-  <form method="post" action="/login">
-    <label for="password">Password</label>
-    <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
-    <!--MESSAGE-->
-    <button>Sign in</button>
+  <p id="intro">Checking for an account</p>
+  <form id="door" hidden>
+    <label>Username <input id="username" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="30" required></label>
+    <label>Password <input id="password" type="password" autocomplete="current-password" required></label>
+    <label id="againrow" hidden>Password again <input id="again" type="password" autocomplete="new-password"></label>
+    <p id="problem" class="problem" role="alert"></p>
+    <button class="main" id="enter">Sign in</button>
   </form>
+  <button class="plain" id="swap" hidden></button>
 </main>
+<script src="/sky.js"></script>
+<script src="/vault.js"></script>
+<script src="/login.js"></script>
 </body>
 </html>

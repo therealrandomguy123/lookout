@@ -1,0 +1,117 @@
+// Saves accounts in a Postgres database. Everything personal arrives already
+// encrypted by the visitor's browser, so this file only ever handles sealed data.
+import crypto from "node:crypto";
+import pg from "pg";
+
+const address = (process.env.DATABASE_URL || "").trim().replace(/^['"]|['"]$/g, "");
+export const configured = /^postgres(ql)?:\/\//.test(address);
+
+let pool;
+if (configured) {
+  const url = new URL(address);
+  url.searchParams.delete("channel_binding");
+  // Always check the database's certificate when the connection is encrypted.
+  if (url.searchParams.has("sslmode") && url.searchParams.get("sslmode") !== "disable") {
+    url.searchParams.set("sslmode", "verify-full");
+  }
+  pool = new pg.Pool({ connectionString: url.href, max: 3, idleTimeoutMillis: 20_000, connectionTimeoutMillis: 15_000 });
+  pool.on("error", () => {}); // the free database closes idle connections
+}
+const q = (text, values) => pool.query(text, values);
+
+let starting;
+export let secret; // signs the sign-in cookies
+export function ready() {
+  starting ??= (async () => {
+    await q(`create table if not exists users (
+      id serial primary key, username text not null, name_key text unique not null,
+      salt text not null, auth text not null, locked_key text not null,
+      session_version int not null default 1, created_at timestamptz not null default now())`);
+    await q(`create table if not exists saves (
+      user_id int not null references users(id) on delete cascade, kind text not null,
+      version int not null, data bytea not null, saved_at timestamptz not null default now(),
+      primary key (user_id, kind))`);
+    await q(`create table if not exists meta (name text primary key, value text not null)`);
+    await q(`insert into meta values ('secret', $1) on conflict do nothing`, [crypto.randomBytes(32).toString("base64url")]);
+    secret = Buffer.from((await q(`select value from meta where name = 'secret'`)).rows[0].value, "base64url");
+  })().catch((e) => {
+    starting = null; // try again on the next request
+    throw e;
+  });
+  return starting;
+}
+
+const nameKey = (username) => username.normalize("NFKC").toLowerCase();
+const hash = (text, salt) =>
+  new Promise((done, fail) => crypto.scrypt(text, salt, 32, (e, key) => (e ? fail(e) : done(key))));
+async function makeAuth(proof) {
+  const salt = crypto.randomBytes(16);
+  return `${salt.toString("base64url")}.${(await hash(proof, salt)).toString("base64url")}`;
+}
+async function checkAuth(stored, proof) {
+  const [salt, want] = stored.split(".").map((x) => Buffer.from(x, "base64url"));
+  return crypto.timingSafeEqual(want, await hash(proof, salt));
+}
+
+export async function signupOpen() {
+  if (process.env.ALLOW_SIGNUPS === "true") return true;
+  return (await q("select 1 from users limit 1")).rowCount === 0;
+}
+// The first account owns the site. After that, sign-up is closed.
+export async function createUser({ username, salt, proof, lockedKey }) {
+  const auth = await makeAuth(proof);
+  const db = await pool.connect();
+  try {
+    await db.query("begin");
+    await db.query("lock table users in exclusive mode");
+    if (process.env.ALLOW_SIGNUPS !== "true" && (await db.query("select 1 from users limit 1")).rowCount) {
+      await db.query("rollback");
+      return { closed: true };
+    }
+    const made = await db.query(
+      `insert into users (username, name_key, salt, auth, locked_key) values ($1,$2,$3,$4,$5)
+       on conflict (name_key) do nothing returning id, username, session_version`,
+      [username, nameKey(username), salt, auth, lockedKey]);
+    await db.query("commit");
+    return made.rows[0] || { taken: true };
+  } catch (e) {
+    await db.query("rollback").catch(() => {});
+    throw e;
+  } finally {
+    db.release();
+  }
+}
+export async function saltFor(username) {
+  const row = (await q("select salt from users where name_key = $1", [nameKey(username)])).rows[0];
+  // Unknown names get a steady made-up answer, so this never reveals who exists.
+  return row?.salt ?? crypto.createHmac("sha256", secret).update("salt:" + nameKey(username)).digest().subarray(0, 16).toString("base64url");
+}
+const nobody = makeAuth(crypto.randomUUID());
+export async function checkUser(username, proof) {
+  const row = (await q("select * from users where name_key = $1", [nameKey(username)])).rows[0];
+  const ok = await checkAuth(row ? row.auth : await nobody, proof);
+  return ok && row ? row : null;
+}
+export const userById = async (id) => (await q("select * from users where id = $1", [id])).rows[0];
+export async function changePassword(id, { salt, proof, lockedKey }) {
+  const auth = await makeAuth(proof);
+  return (await q(
+    `update users set salt=$2, auth=$3, locked_key=$4, session_version=session_version+1 where id=$1
+     returning id, username, session_version`, [id, salt, auth, lockedKey])).rows[0];
+}
+export const endSessions = (id) => q("update users set session_version=session_version+1 where id=$1", [id]);
+export const deleteUser = (id) => q("delete from users where id=$1", [id]);
+
+export async function versions(id) {
+  const rows = (await q("select kind, version from saves where user_id=$1", [id])).rows;
+  return Object.fromEntries(rows.map((r) => [r.kind, r.version]));
+}
+export const readSave = async (id, kind) =>
+  (await q("select version, data from saves where user_id=$1 and kind=$2", [id, kind])).rows[0];
+// Only replaces the version the browser last saw, so two devices cannot silently overwrite each other.
+export async function writeSave(id, kind, base, data) {
+  const r = base === 0
+    ? await q(`insert into saves (user_id, kind, version, data) values ($1,$2,1,$3) on conflict do nothing returning version`, [id, kind, data])
+    : await q(`update saves set data=$4, version=version+1, saved_at=now() where user_id=$1 and kind=$2 and version=$3 returning version`, [id, kind, base, data]);
+  return r.rows[0]?.version ?? null;
+}
