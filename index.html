@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Lookout</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="browser">
+<header>
+  <div class="tabrow">
+    <div id="tabs" role="tablist" aria-label="Open tabs"></div>
+    <button id="newtab" class="icon" aria-label="New tab" title="New tab"><svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg></button>
+  </div>
+  <div class="toolbar">
+    <button id="back" class="icon" aria-label="Back" title="Back"><svg viewBox="0 0 20 20"><path d="M12 4l-6 6 6 6"/></svg></button>
+    <button id="forward" class="icon" aria-label="Forward" title="Forward"><svg viewBox="0 0 20 20"><path d="M8 4l6 6-6 6"/></svg></button>
+    <button id="reload" class="icon" aria-label="Reload" title="Reload"><svg viewBox="0 0 20 20"><path d="M15.500 7A6.200 6.200 0 1 0 16.200 11M16 3.500V7.300H12.200"/></svg></button>
+    <form id="go" role="search">
+      <input id="address" aria-label="Search or type a web address" placeholder="Search or type a web address" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
+    </form>
+    <button id="star" class="icon" aria-label="Save this page" title="Save this page" aria-pressed="false"><svg viewBox="0 0 20 20"><path d="M10 3l2.100 4.500 4.900.6-3.600 3.400.9 4.900L10 14l-4.300 2.400.9-4.900L3 8.100l4.900-.6z"/></svg></button>
+    <button id="full" class="icon" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 20 20"><path d="M4 8V4h4M12 4h4v4M16 12v4h-4M8 16H4v-4"/></svg></button>
+    <details id="menu">
+      <summary class="icon" aria-label="Menu" title="Menu"><svg viewBox="0 0 20 20"><path d="M4 6h12M4 10h12M4 14h12"/></svg></summary>
+      <div class="menu">
+        <button id="clear" type="button">Clear browsing data</button>
+        <form method="post" action="/logout"><button>Sign out</button></form>
+      </div>
+    </details>
+  </div>
+  <div id="progress" hidden></div>
+</header>
+<main id="stage">
+  <section id="start">
+    <div class="startbody">
+      <h1>Where to?</h1>
+      <form id="startgo" role="search">
+        <input id="startaddress" aria-label="Search or type a web address" placeholder="Search or type a web address" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
+        <button>Go</button>
+      </form>
+      <ul id="places" aria-label="Saved pages"></ul>
+      <p id="notice" role="status"></p>
+    </div>
+    <svg class="window" viewBox="0 0 600 600" aria-hidden="true">
+      <defs><clipPath id="glass"><circle cx="300" cy="300" r="232"/></clipPath></defs>
+      <circle cx="300" cy="300" r="290" fill="var(--brass)"/>
+      <circle cx="300" cy="300" r="246" fill="var(--brass-dark)"/>
+      <g clip-path="url(#glass)">
+        <rect width="600" height="600" fill="var(--sky)"/>
+        <circle class="sun" cx="390" r="44" fill="var(--sun)"/>
+        <path d="M0 352c50-26 100-26 150 0s100 26 150 0 100-26 150 0 100 26 150 0v260H0z" fill="var(--sea-far)"/>
+        <path d="M0 412c60 28 110 28 160 0s110-28 160 0 110 28 160 0 80-28 120 0v200H0z" fill="var(--sea-mid)"/>
+        <path d="M0 478c50-26 100-26 150 0s100 26 150 0 100-26 150 0 100 26 150 0v130H0z" fill="var(--sea-near)"/>
+      </g>
+      <g fill="var(--brass-dark)" id="bolts"></g>
+    </svg>
+  </section>
+</main>
+<script src="/scramjet/scramjet.js"></script>
+<script src="/controller/controller.api.js"></script>
+<script src="/libcurl.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
