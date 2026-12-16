@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>New Tab</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="login">
+<canvas id="sky" aria-hidden="true"></canvas>
+<main class="glass" style="text-align:center">
+  <h1>Lookout</h1>
+  <p id="intro">Opens Lookout inside a blank tab. Pick how that tab should look.</p>
+  <form id="go" style="margin-top:1.3rem;text-align:left">
+    <label>Disguise this tab as
+      <select id="look" style="width:100%;height:2.9rem;margin-top:.4rem">
+        <option value="blank">about:blank (no disguise)</option>
+        <option value="classroom">Google Classroom</option>
+        <option value="docs">Google Docs</option>
+        <option value="drive">Google Drive</option>
+      </select>
+    </label>
+    <button class="main" id="launch" style="width:100%;margin-top:1.1rem">Launch</button>
+  </form>
+  <p id="msg" class="problem" role="status" aria-live="polite" style="color:var(--soft)"></p>
+</main>
+<script src="/sky.js"></script>
+<script>
+"use strict";
+var $=function(id){return document.getElementById(id);};
+Sky.start($("sky"));
+var ic=function(svg){return "data:image/svg+xml,"+encodeURIComponent(svg.trim());};
+var LOOKS={
+  blank:{title:"about:blank",icon:""},
+  classroom:{title:"Classes",icon:ic("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><rect width='48' height='48' rx='7' fill='#0F9D58'/><circle cx='24' cy='19' r='5.5' fill='#fff'/><path d='M13 35c0-6 5-9 11-9s11 3 11 9z' fill='#fff'/><rect x='12' y='37' width='24' height='3' rx='1.5' fill='#C8E6C9'/></svg>")},
+  docs:{title:"Untitled document - Google Docs",icon:ic("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><path d='M12 4h18l8 8v32a2 2 0 0 1-2 2H12a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z' fill='#4285F4'/><path d='M30 4l8 8h-8z' fill='#A1C2FA'/><g stroke='#fff' stroke-width='2.6' stroke-linecap='round'><path d='M17 20h14M17 26h14M17 32h9'/></g></svg>")},
+  drive:{title:"My Drive - Google Drive",icon:ic("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><polygon points='17,6 31,6 45,30 31,30' fill='#FFCF48'/><polygon points='17,6 3,30 10,42 24,18' fill='#2684FC'/><polygon points='10,42 38,42 45,30 17,30' fill='#34A853'/></svg>")}
+};
+var saved="blank";try{saved=localStorage.getItem("lookout-look")||"blank";}catch(e){}
+if(LOOKS[saved])$("look").value=saved;
+$("go").onsubmit=function(e){
+  e.preventDefault();
+  var win=window.open("about:blank","_blank");
+  if(!win){$("msg").style.color="#ffa3b4";$("msg").textContent="Your browser blocked the new tab. Allow pop-ups for this page, then press Launch again.";return;}
+  var pick=$("look").value, look=LOOKS[pick]||LOOKS.blank;
+  var head='<title>'+look.title.replace(/</g,"&lt;")+'</title>'+(look.icon?'<link rel="icon" href="'+look.icon+'">':"");
+  win.document.open();
+  win.document.write('<!doctype html><html><head><meta charset="utf-8">'+head+'<style>html,body,iframe{margin:0;height:100%;width:100%;border:0;display:block}</style></head><body><iframe src="'+location.origin+'/" allow="fullscreen; clipboard-read; clipboard-write"></iframe></body></html>');
+  win.document.close();
+  try{
+    localStorage.setItem("lookout-look",pick);
+    if(look.icon){localStorage.setItem("lookout-tab-title",look.title);localStorage.setItem("lookout-tab-icon",look.icon);}
+    else{localStorage.removeItem("lookout-tab-title");localStorage.removeItem("lookout-tab-icon");}
+  }catch(e){}
+  $("msg").style.color="var(--soft)";$("msg").textContent="Opened in a blank tab. You can close this one.";
+};
+</script>
+</body>
+</html>
