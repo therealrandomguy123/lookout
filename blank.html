@@ -12,14 +12,17 @@
 <canvas id="sky" aria-hidden="true"></canvas>
 <main class="glass" style="text-align:center">
   <h1>Lookout</h1>
-  <p id="intro">Opens Lookout inside a blank tab. Pick how that tab should look.</p>
+  <p id="intro">Opens Lookout inside a blank tab. Pick a low-key name and icon for that tab.</p>
   <form id="go" style="margin-top:1.3rem;text-align:left">
-    <label>Disguise this tab as
+    <label>Tab name &amp; icon
       <select id="look" style="width:100%;height:2.9rem;margin-top:.4rem">
-        <option value="blank">about:blank (no disguise)</option>
-        <option value="classroom">Google Classroom</option>
-        <option value="docs">Google Docs</option>
-        <option value="drive">Google Drive</option>
+        <option value="blank">about:blank (no name)</option>
+        <option value="newtab">New Tab</option>
+        <option value="docs">Docs</option>
+        <option value="drive">Drive</option>
+        <option value="notes">Notes</option>
+        <option value="mail">Mail</option>
+        <option value="calendar">Calendar</option>
       </select>
     </label>
     <button class="main" id="launch" style="width:100%;margin-top:1.1rem">Launch</button>
@@ -32,11 +35,15 @@
 var $=function(id){return document.getElementById(id);};
 Sky.start($("sky"));
 var ic=function(svg){return "data:image/svg+xml,"+encodeURIComponent(svg.trim());};
+// simple, generic icons — not copies of any company's logo
 var LOOKS={
   blank:{title:"about:blank",icon:""},
-  classroom:{title:"Classes",icon:ic("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><rect width='48' height='48' rx='7' fill='#0F9D58'/><circle cx='24' cy='19' r='5.5' fill='#fff'/><path d='M13 35c0-6 5-9 11-9s11 3 11 9z' fill='#fff'/><rect x='12' y='37' width='24' height='3' rx='1.5' fill='#C8E6C9'/></svg>")},
-  docs:{title:"Untitled document - Google Docs",icon:ic("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><path d='M12 4h18l8 8v32a2 2 0 0 1-2 2H12a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z' fill='#4285F4'/><path d='M30 4l8 8h-8z' fill='#A1C2FA'/><g stroke='#fff' stroke-width='2.6' stroke-linecap='round'><path d='M17 20h14M17 26h14M17 32h9'/></g></svg>")},
-  drive:{title:"My Drive - Google Drive",icon:ic("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><polygon points='17,6 31,6 45,30 31,30' fill='#FFCF48'/><polygon points='17,6 3,30 10,42 24,18' fill='#2684FC'/><polygon points='10,42 38,42 45,30 17,30' fill='#34A853'/></svg>")}
+  newtab:{title:"New Tab",icon:""},
+  docs:{title:"Docs",icon:ic("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><rect width='48' height='48' rx='9' fill='#e9edf4'/><path d='M16 10h12l6 6v20a2 2 0 0 1-2 2H16a2 2 0 0 1-2-2V12a2 2 0 0 1 2-2z' fill='#5b7aa8'/><path d='M28 10l6 6h-6z' fill='#9db2d4'/><g stroke='#fff' stroke-width='2.4' stroke-linecap='round'><path d='M19 22h10M19 27h10M19 32h7'/></g></svg>")},
+  drive:{title:"Drive",icon:ic("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><rect width='48' height='48' rx='9' fill='#e9edf4'/><path d='M10 18a3 3 0 0 1 3-3h7l4 4h11a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H13a3 3 0 0 1-3-3z' fill='#6a86b0'/><path d='M10 21h28v2H10z' fill='#54709c'/></svg>")},
+  notes:{title:"Notes",icon:ic("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><rect width='48' height='48' rx='9' fill='#f3ead2'/><rect x='13' y='11' width='22' height='26' rx='2.5' fill='#e4b85a'/><g stroke='#fff' stroke-width='2.3' stroke-linecap='round'><path d='M18 19h12M18 24h12M18 29h8'/></g></svg>")},
+  mail:{title:"Mail",icon:ic("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><rect width='48' height='48' rx='9' fill='#eef1f6'/><rect x='10' y='14' width='28' height='20' rx='3' fill='#7488a8'/><path d='M11 16l13 10 13-10' fill='none' stroke='#fff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/></svg>")},
+  calendar:{title:"Calendar",icon:ic("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><rect width='48' height='48' rx='9' fill='#eef1f6'/><rect x='11' y='13' width='26' height='24' rx='3' fill='#fff' stroke='#c35b5b' stroke-width='2.4'/><rect x='11' y='13' width='26' height='7' rx='3' fill='#c35b5b'/><g fill='#c35b5b'><circle cx='18' cy='27' r='2.2'/><circle cx='24' cy='27' r='2.2'/><circle cx='30' cy='27' r='2.2'/></g></svg>")}
 };
 var saved="blank";try{saved=localStorage.getItem("lookout-look")||"blank";}catch(e){}
 if(LOOKS[saved])$("look").value=saved;
@@ -52,7 +59,7 @@ $("go").onsubmit=function(e){
   try{
     localStorage.setItem("lookout-look",pick);
     if(look.icon){localStorage.setItem("lookout-tab-title",look.title);localStorage.setItem("lookout-tab-icon",look.icon);}
-    else{localStorage.removeItem("lookout-tab-title");localStorage.removeItem("lookout-tab-icon");}
+    else{localStorage.setItem("lookout-tab-title",look.title);localStorage.removeItem("lookout-tab-icon");}
   }catch(e){}
   $("msg").style.color="var(--soft)";$("msg").textContent="Opened in a blank tab. You can close this one.";
 };
