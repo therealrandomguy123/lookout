@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>New Tab</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="login">
+<canvas id="sky" aria-hidden="true"></canvas>
+<main class="glass" style="text-align:center">
+  <h1>Lookout</h1>
+  <p id="intro">Opens Lookout inside a blank tab, so the address bar stays hidden.</p>
+  <form id="go" style="margin-top:1.4rem">
+    <button class="main" id="launch" style="width:100%">Launch</button>
+    <button class="plain" type="button" id="cover-toggle" style="width:100%;margin-top:.6rem;border-color:transparent;background:none">Set a cover page</button>
+    <label id="cover-row" hidden style="margin-top:.4rem">Cover page (optional)
+      <input id="cover" type="url" inputmode="url" placeholder="https://classroom.google.com" autocomplete="off" spellcheck="false">
+    </label>
+  </form>
+  <p id="msg" class="problem" role="status" aria-live="polite"></p>
+</main>
+<script src="/sky.js"></script>
+<script>
+"use strict";
+var $=function(id){return document.getElementById(id);};
+Sky.start($("sky"));
+var COVER="lookout-cover";
+var cover="";try{cover=localStorage.getItem(COVER)||"";}catch(e){}
+if(cover){$("cover").value=cover;$("cover-row").hidden=false;}
+$("cover-toggle").onclick=function(){$("cover-row").hidden=!$("cover-row").hidden;if(!$("cover-row").hidden)$("cover").focus();};
+function tidy(t){t=(t||"").trim();if(!t)return"";if(!/^https?:\/\//i.test(t))t="https://"+t;try{return new URL(t).href;}catch(e){return"";}}
+$("go").onsubmit=function(e){
+  e.preventDefault();
+  var win=window.open("about:blank","_blank");
+  if(!win){$("msg").textContent="Your browser blocked the new tab. Allow pop-ups for this page, then press Launch again.";return;}
+  win.document.open();
+  win.document.write('<!doctype html><title>about:blank</title><style>html,body,iframe{margin:0;height:100%;width:100%;border:0;display:block}</style><iframe src="'+location.origin+'/" allow="fullscreen; clipboard-read; clipboard-write"></iframe>');
+  win.document.close();
+  var c=tidy($("cover").value);
+  try{c?localStorage.setItem(COVER,c):localStorage.removeItem(COVER);}catch(e){}
+  if(c){location.replace(c);return;}
+  $("msg").style.color="var(--soft)";$("msg").textContent="Opened Lookout in a blank tab. You can close this one.";
+};
+</script>
+</body>
+</html>

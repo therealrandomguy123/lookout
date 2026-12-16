@@ -447,6 +447,15 @@ function rememberTabs() {
 }
 
 // ---------- things you can do, from buttons or keys ----------
+function openCloak() {
+  if (window.top !== window.self) return toast("Already in a blank tab");
+  const win = window.open("about:blank", "_blank");
+  if (!win) return toast("Your browser blocked the new tab. Allow pop-ups, then try again.");
+  win.document.open();
+  win.document.write('<!doctype html><title>about:blank</title><style>html,body,iframe{margin:0;height:100%;width:100%;border:0;display:block}</style><iframe src="' + location.origin + '/" allow="fullscreen; clipboard-read; clipboard-write"></iframe>');
+  win.document.close();
+  toast("Opened in a blank tab");
+}
 const actions = {
   newTab: () => newTab(), closeTab: () => closeTab(current),
   reopen: () => { const t = closed.pop(); t ? newTab(t.url, { title: t.title }) : toast("No closed tabs to bring back"); },
@@ -469,7 +478,7 @@ const actions = {
     draw();
     toast(had ? "Removed from your start page" : "Added to your start page");
   },
-  history: () => openHistory(), settings: () => openSettings(),
+  history: () => openHistory(), settings: () => openSettings(), cloak: () => openCloak(),
   full: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()),
 };
 for (const b of document.querySelectorAll("[data-icon]")) b.innerHTML = icon(b.dataset.icon);

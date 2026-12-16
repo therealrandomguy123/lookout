@@ -19,7 +19,7 @@ const ENGINES = {
 const DEFAULTS = {
   theme: "galaxy", accent: "", background: "live", stars: 60, glow: 65, speed: 40, shooting: true, parallax: true, pictureDim: 35,
   clear: 60, blur: 22, corners: 18, size: 100, compact: false, tabSide: "top", tabIcons: true,
-  showHome: true, showStar: true, showSplit: true, showDark: true, showZoom: false, showFull: true, showHistory: true,
+  showHome: true, showStar: true, showSplit: true, showDark: true, showZoom: false, showFull: true, showHistory: true, showCloak: true,
   layout: "left", showClock: true, clock24: false, seconds: false, showDate: true, showGreeting: true, name: "", showSearch: true,
   showTiles: true, tileSize: "m", tileLabels: true, showWeather: true, city: null, unit: "f", showNotes: true,
   startup: "restore", homePage: "", engine: "ddg", customEngine: "", newTabNext: false, linksBehind: false, suggest: true,
@@ -30,7 +30,7 @@ const ACTIONS = {
   newTab: ["New tab", "Alt+T"], closeTab: ["Close tab", "Alt+W"], reopen: ["Reopen closed tab", "Alt+Shift+T"],
   nextTab: ["Next tab", "Alt+]"], prevTab: ["Previous tab", "Alt+["], address: ["Go to the address bar", "Alt+L"],
   back: ["Back", "Alt+ArrowLeft"], forward: ["Forward", "Alt+ArrowRight"], reload: ["Reload", "Alt+R"], home: ["Start page", "Alt+Home"],
-  split: ["Split screen", "Alt+S"], zoomIn: ["Zoom in", "Alt+="], zoomOut: ["Zoom out", "Alt+-"], zoomReset: ["Normal zoom", "Alt+0"],
+  split: ["Split screen", "Alt+S"], cloak: ["Open in a blank tab", "Alt+K"], zoomIn: ["Zoom in", "Alt+="], zoomOut: ["Zoom out", "Alt+-"], zoomReset: ["Normal zoom", "Alt+0"],
   dark: ["Dark pages on or off", "Alt+N"], star: ["Add to start page", "Alt+B"], history: ["History", "Alt+H"], settings: ["Settings", "Alt+,"], full: ["Full screen", "Alt+Enter"],
 };
 const uid = () => Math.random().toString(36).slice(2, 10);

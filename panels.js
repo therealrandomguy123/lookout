@@ -28,6 +28,7 @@ const SECTIONS = [
     toggle("compact", "Slim toolbar"), toggle("tabIcons", "Site icons on tabs"),
     toggle("showHome", "Start page button"), toggle("showStar", "Add to start page button"), toggle("showDark", "Dark pages button"), toggle("showSplit", "Split screen button"),
     toggle("showZoom", "Zoom buttons"), toggle("showFull", "Full screen button"), toggle("showHistory", "History button"),
+    toggle("showCloak", "Blank-tab button", "Opens Lookout inside an about:blank tab to hide the address."),
   ]],
   ["Start page", [
     choice("layout", "Layout", [["left", "Left"], ["center", "Center"]]),

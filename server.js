@@ -92,6 +92,7 @@ const publicFiles = {
   "/style.css": local("style.css"), "/icon.svg": local("icon.svg"), "/sky.js": local("sky.js"),
   "/vault.js": local("vault.js"), "/login.js": local("login.js"),
   "/font-display.woff2": font("unbounded"), "/font-text.woff2": font("onest"),
+  "/go": local("blank.html"),
 };
 const privateFiles = {
   "/data.js": local("data.js"), "/app.js": local("app.js"), "/home.js": local("home.js"), "/panels.js": local("panels.js"),
