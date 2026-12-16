@@ -451,8 +451,12 @@ function openCloak() {
   if (window.top !== window.self) return toast("Already in a blank tab");
   const win = window.open("about:blank", "_blank");
   if (!win) return toast("Your browser blocked the new tab. Allow pop-ups, then try again.");
+  const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  let name = "", ic = "";
+  try { name = localStorage.getItem("lookout-tab-title") || ""; ic = localStorage.getItem("lookout-tab-icon") || ""; } catch {}
+  const head = "<title>" + (name ? esc(name) : "about:blank") + "</title>" + (ic ? '<link rel="icon" href="' + esc(ic) + '">' : "");
   win.document.open();
-  win.document.write('<!doctype html><title>about:blank</title><style>html,body,iframe{margin:0;height:100%;width:100%;border:0;display:block}</style><iframe src="' + location.origin + '/" allow="fullscreen; clipboard-read; clipboard-write"></iframe>');
+  win.document.write('<!doctype html><html><head><meta charset="utf-8">' + head + '<style>html,body,iframe{margin:0;height:100%;width:100%;border:0;display:block}</style></head><body><iframe src="' + location.origin + '/" allow="fullscreen; clipboard-read; clipboard-write"></iframe></body></html>');
   win.document.close();
   toast("Opened in a blank tab");
 }
