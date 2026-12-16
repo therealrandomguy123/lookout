@@ -41,7 +41,7 @@ const sign = (text) => crypto.createHmac("sha256", store.secret).update(text).di
 const same = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 const isHttps = (req) => (req.headers["x-forwarded-proto"] || "").split(",")[0].trim() === "https";
 const cookie = (req, value, maxAge) =>
-  `session=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${isHttps(req) ? "; Secure" : ""}`;
+  `session=${value}; Path=/; HttpOnly; Max-Age=${maxAge}; ${isHttps(req) ? "SameSite=None; Secure" : "SameSite=Lax"}`;
 function startSession(req, res, user) {
   known.set(user.id, { username: user.username, session_version: user.session_version });
   const seconds = STAY_SIGNED_IN_DAYS * 86400;
