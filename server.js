@@ -107,7 +107,6 @@ const etags = new Map();
 function sendFile(req, res, file) {
   if (!etags.has(file)) etags.set(file, `"${crypto.createHash("sha1").update(fs.readFileSync(file)).digest("base64url")}"`);
   const headers = { "Content-Type": types[path.extname(file)], "Cache-Control": "no-cache", ETag: etags.get(file) };
-  if (file.endsWith(".html")) headers["X-Frame-Options"] = "DENY";
   if (req.headers["if-none-match"] === headers.ETag) return res.writeHead(304, headers).end();
   res.writeHead(200, headers);
   fs.createReadStream(file).pipe(res);
