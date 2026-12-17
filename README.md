@@ -107,8 +107,7 @@ You join from your private site as the owner. Your private site passes you throu
    - `SITE_MODE`: `priority`
    - `FRIENDS_SITE`: your friends' site link, like `https://lookoutpublic.onrender.com`
 4. Create it and copy its link (like `https://lookoutpriority.onrender.com`).
-5. On your **friends' site** in Render, add `PRIORITY_SITE` with that link. Save.
-6. On your **private site** in Render, add `PRIORITY_SITE` with the same link. Save.
+5. That's it: your friends' site and private site find the priority link by themselves within a minute. (If they ever don't, add `PRIORITY_SITE` with the priority link on both of them in Render.)
 
 **Give someone priority:** in the chat, click their name and choose **Give priority access**. You can also use **Give priority** in the admin panel's Friends' site tab. Within a few seconds their Lookout shows a pop-up with **Switch now** and **Download its launcher**. After that, a Priority access button stays on their start page and in Settings → Account. Removing priority signs them out of the priority site within about 20 seconds. Blocking someone also takes it away.
 

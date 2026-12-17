@@ -84,8 +84,7 @@ function drawProblem(e) {
     return section("Set up your priority site", "A third copy of Lookout, only for people you give priority access. It shares accounts with your friends' site.",
       el("ol", { className: "steps" },
         el("li", { textContent: "Make the new web service on Render (the README has every step). Give it the same DATABASE_URL and ADMIN_KEY as your friends' site, SITE_MODE set to priority, and FRIENDS_SITE set to your friends' link." }),
-        el("li", { textContent: "On your friends' site, add PRIORITY_SITE with the new priority link, so people you pick get sent there." }),
-        el("li", { textContent: "On this site (your private one), add PRIORITY_SITE with the same link. Save." }),
+        el("li", { textContent: "Wait about a minute, then press Refresh. Your sites find the priority link by themselves. If this still shows, add PRIORITY_SITE with the priority link on your friends' site and on this one." }),
         el("li", { textContent: "Wait for them to restart, then press Refresh here." })));
   }
   if (e.status === 504 && site === "priority") {

@@ -51,6 +51,31 @@ const siteUrl = (v) => { try { const u = new URL(v || ""); return /^https?:$/.te
 const FRIENDS_SITE = siteUrl(process.env.FRIENDS_SITE);
 const PRIORITY_SITE = siteUrl(process.env.PRIORITY_SITE);
 const keyOk = () => ADMIN_KEY.length >= 16;
+
+// The priority site's link. PRIORITY_SITE sets it by hand; without it the sites find it
+// themselves: the priority site writes its own address (Render gives it RENDER_EXTERNAL_URL)
+// into the database it shares with the open site, the open site reads it from there, and
+// the private site asks the open site.
+let foundPriority = "", foundAt = 0, finding = null;
+const prioritySite = () => PRIORITY_SITE || foundPriority;
+function findPriority() {
+  if (PRIORITY_SITE || PRIORITY || Date.now() - foundAt < 60_000) return Promise.resolve();
+  finding ??= (async () => {
+    try {
+      if (PRIVATE) {
+        if (!FRIENDS_SITE || !keyOk()) return;
+        const r = await fetch(new URL("/api/admin/overview", FRIENDS_SITE), { headers: { "X-Admin-Key": ADMIN_KEY }, signal: AbortSignal.timeout(8000) });
+        if (!r.ok) return;
+        foundPriority = siteUrl((await r.json()).settings?.links?.priority);
+      } else if (store.configured) {
+        foundPriority = siteUrl((await store.getAdmin("priority_url")).url);
+      }
+      foundAt = Date.now() - (foundPriority ? 0 : 45_000); // not found yet: look again in 15s
+    } catch {} finally { finding = null; }
+  })();
+  return finding;
+}
+const findSoon = () => Promise.race([findPriority(), new Promise((ok) => setTimeout(ok, 4000))]);
 const startedAt = Date.now();
 // The chat lives on the open site. The private site passes the owner through to it.
 const chat = !ROOMY && store.configured ? makeChat({
@@ -71,8 +96,14 @@ async function hasPriority(id) {
 }
 let admin = {};
 let adminLoading = null;
+let toldOrigin = false;
 async function ready() {
   await store.ready();
+  if (PRIORITY && !toldOrigin) {
+    toldOrigin = true;
+    const me = siteUrl(process.env.RENDER_EXTERNAL_URL || process.env.PUBLIC_URL);
+    if (me) await store.setAdmin({ url: me }, "priority_url").catch(() => { toldOrigin = false; });
+  }
   adminLoading ??= store.getAdmin(ADMIN_NAME).then((a) => { admin = a || {}; applyBlocked(); }, (e) => { adminLoading = null; throw e; });
   await adminLoading;
 }
@@ -356,7 +387,7 @@ async function api(req, res, url) {
     return send({ id: me.id, username: me.username, versions: await store.versions(me.id), blocked: (admin.blocked || []).filter(validHost), admin: PRIVATE && isOwner(me.username), feedback: !PRIVATE, chat: chatOn(),
       site: SITE_NAME, watched: logOn(), defaults: admin.defaults || null,
       data: capFor(me.id) ? { cap: capFor(me.id) * GB, used: await monthUsedNow(me.id).catch(() => 0) } : null,
-      priority: !ROOMY && !!PRIORITY_SITE && (await hasPriority(me.id)) ? PRIORITY_SITE : null });
+      priority: !ROOMY && (await hasPriority(me.id)) && (await findPriority(), prioritySite()) || null });
   }
   if (route === "POST /api/signout-all") {
     await store.endSessions(me.id);
@@ -483,7 +514,7 @@ function adminSettings() {
     maintenance: admin.maintenance || { on: false, text: "" }, invites: admin.invites || [],
     dataCapGB: admin.dataCapGB || null, dataCaps: admin.dataCaps || {}, activityLog: logOn(),
     schedule: admin.schedule || [], defaults: admin.defaults || {},
-    links: { friends: FRIENDS_SITE || null, priority: PRIORITY_SITE || null },
+    links: { friends: FRIENDS_SITE || null, priority: prioritySite() || null },
   };
 }
 
@@ -528,10 +559,11 @@ async function adminApi(req, res, url, send) {
   }
   if (!byKey && !byOwner) throw new Problem(404, "Nothing here.");
   if (byOwner && url.searchParams.get("site") === "friends") return forward(req, res, url, FRIENDS_SITE, "friends' site");
-  if (byOwner && url.searchParams.get("site") === "priority") return forward(req, res, url, PRIORITY_SITE, "priority site");
+  if (byOwner && url.searchParams.get("site") === "priority") { await findSoon(); return forward(req, res, url, prioritySite(), "priority site"); }
   const route = `${req.method} ${url.pathname.slice("/api/admin".length)}`;
 
   if (route === "GET /overview") {
+    await findSoon();
     let online = 0, connections = 0, pending = 0;
     for (const [id, set] of live) { if (set.size) online++; connections += set.size; pending += unsaved(id); }
     return send({
@@ -540,7 +572,7 @@ async function adminApi(req, res, url, send) {
       memory: process.memoryUsage().rss, online, connections, accounts: PRIORITY ? (await store.priorityIds()).size : await store.userCount(),
       maxAccounts: PRIVATE ? 1 : PRIORITY ? null : maxAccounts(), monthBytes: (await store.monthTotal()) + pending,
       db: await store.dbSize(), dbLimit: 1024 ** 3, friendsConnected: PRIVATE ? !!FRIENDS_SITE && keyOk() : null,
-      priorityConnected: PRIVATE ? !!PRIORITY_SITE && keyOk() : null,
+      priorityConnected: PRIVATE ? !!prioritySite() && keyOk() : null,
       feedback: ROOMY ? 0 : await store.unreadFeedback(),
       settings: adminSettings(),
     });
