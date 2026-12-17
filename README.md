@@ -79,6 +79,18 @@ The friends' site has a chat built in, like a small Discord server. Everyone wit
 
 You join from your private site as the owner. Your private site passes you through to the friends' site, so FRIENDS_SITE and ADMIN_KEY need to be set (the same ones the admin panel uses). Messages are saved in the friends' site database (the newest 5,000 per channel or group chat).
 
+### Admin panel tools
+
+- **Jump links** at the top go to each section.
+- **Data used**: a chart of the last 30 days, the top users this month, and how close you are to Render's free 5 GB.
+- **Accounts**: search and sort. Under **More**: Activity, Monthly data cap, Reset password (gives you a temporary password to pass on; their saved settings and sites get cleared), Block and Delete.
+- **Activity log** (friends' and priority sites): saves the *names* of websites each account visits, like youtube.com, for 7 days. It never saves pages, searches or anything typed. Everyone is told: it says so when they sign up, in their Settings under Privacy, and on the download page. You can turn it off.
+- **Invite links**: a link that opens sign-up with the code filled in. Tick "Gives priority access" and whoever signs up with it gets priority, even while sign-up is closed.
+- **Chat**: pause the whole chat, handle reports, give roles, end time-outs and bans, and a word filter that catches tricks like `b4d w0rd`. Mods can also pin messages from inside the chat.
+- **Tools**: speed test for all three sites (on My site), a schedule for announcements and maintenance, Disconnect everyone, Sign everyone out, Restart site, and Download backup.
+- **Limits**: connections per person and a monthly data cap per person.
+- **Starting look for new people**: the theme and start page new accounts begin with.
+
 ## Three levels: owner, priority and public
 
 - **Owner** (your private site): only you, no limits, a server all to yourself.

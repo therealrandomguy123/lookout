@@ -43,6 +43,12 @@ export function ready() {
       seen boolean not null default false)`);
     await q(`create table if not exists priority (
       user_id int primary key references users(id) on delete cascade, granted_at timestamptz not null default now())`);
+    await q(`create table if not exists usage_daily (
+      site text not null, user_id int not null references users(id) on delete cascade, day date not null,
+      bytes bigint not null default 0, primary key (site, user_id, day))`);
+    await q(`create table if not exists visits (
+      site text not null, user_id int not null references users(id) on delete cascade, day date not null, host text not null,
+      hits int not null default 0, last_at timestamptz not null default now(), primary key (site, user_id, day, host))`);
     await q(`insert into meta values ('secret', $1) on conflict do nothing`, [crypto.randomBytes(32).toString("base64url")]);
     secret = Buffer.from((await q(`select value from meta where name = 'secret'`)).rows[0].value, "base64url");
   })().catch((e) => {
@@ -170,3 +176,43 @@ export const unreadFeedback = async () =>
 export const markFeedback = (id, seen) => q("update feedback set seen = $2 where id = $1", [id, !!seen]);
 export const deleteFeedback = (id) => q("delete from feedback where id = $1", [id]);
 export const clearReadFeedback = () => q("delete from feedback where seen");
+
+// ---------- daily data use (charts and monthly caps) ----------
+export const addDaily = (site, id, bytes) =>
+  q(`insert into usage_daily (site, user_id, day, bytes) values ($1, $2, current_date, $3)
+     on conflict (site, user_id, day) do update set bytes = usage_daily.bytes + excluded.bytes`, [site, id, Math.round(bytes)]);
+export const monthUsed = async (site, id) =>
+  Number((await q("select coalesce(sum(bytes), 0)::bigint as n from usage_daily where site = $1 and user_id = $2 and day >= date_trunc('month', current_date)", [site, id])).rows[0].n);
+export async function usageReport(site) {
+  const days = (await q(`select to_char(day, 'YYYY-MM-DD') as day, sum(bytes)::bigint as bytes from usage_daily
+    where site = $1 and day > current_date - 30 group by day order by day`, [site])).rows.map((r) => ({ day: r.day, bytes: Number(r.bytes) }));
+  const top = (await q(`select u.username, sum(d.bytes)::bigint as bytes from usage_daily d join users u on u.id = d.user_id
+    where d.site = $1 and d.day >= date_trunc('month', current_date) group by u.username order by 2 desc limit 10`, [site])).rows.map((r) => ({ username: r.username, bytes: Number(r.bytes) }));
+  const month = Number((await q("select coalesce(sum(bytes), 0)::bigint as n from usage_daily where site = $1 and day >= date_trunc('month', current_date)", [site])).rows[0].n);
+  return { days, top, month };
+}
+
+// ---------- activity log: names of sites visited, kept 7 days ----------
+export async function addVisits(site, rows) { // rows: [id, host, hits]
+  for (const [id, host, hits] of rows) {
+    await q(`insert into visits (site, user_id, day, host, hits) values ($1, $2, current_date, $3, $4)
+      on conflict (site, user_id, day, host) do update set hits = visits.hits + excluded.hits, last_at = now()`, [site, id, host, hits]).catch(() => {});
+  }
+}
+export const visitsFor = async (site, id) =>
+  (await q(`select to_char(day, 'YYYY-MM-DD') as day, host, hits, last_at from visits where site = $1 and user_id = $2
+    order by day desc, last_at desc limit 1000`, [site, id])).rows;
+export const pruneVisits = () => q("delete from visits where day < current_date - 6");
+export const clearVisits = (id) => q("delete from visits where user_id = $1", [id]);
+
+// ---------- account reset and backup ----------
+export const deleteSaves = (id) => q("delete from saves where user_id = $1", [id]);
+export async function backup() {
+  const out = {};
+  for (const t of ["users", "meta", "priority", "feedback", "usage", "usage_daily", "chat_channels", "chat_groups", "chat_group_members", "chat_messages", "chat_reactions", "chat_people", "chat_pins", "chat_reports", "chat_blocks"]) {
+    try { out[t] = (await q(`select * from ${t}`)).rows; } catch { /* table not made on this site */ }
+  }
+  out.meta = (out.meta || []).filter((r) => r.name !== "secret"); // the cookie-signing key stays on the server
+  return out;
+}
+export const signEveryoneOut = (except = null) => q("update users set session_version = session_version + 1 where $1::int is null or id <> $1", [except]);

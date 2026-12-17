@@ -280,6 +280,9 @@ async function checkNotice() {
         Cloud.me.chat = !!me.chat;
         Cloud.me.priority = me.priority || null;
         Cloud.me.site = me.site;
+        Cloud.me.watched = !!me.watched;
+        Cloud.me.data = me.data || null;
+        drawDataNote();
         drawFeedbackBox();
         drawChatButton();
         drawPriority();

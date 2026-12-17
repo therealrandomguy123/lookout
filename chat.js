@@ -36,6 +36,8 @@ const ICONS = {
   up: "M10 15V5M5.500 9.500 10 5l4.500 4.500",
   mask: "M3 8.500c0-1.400 1-2.500 2.500-2.500h9c1.500 0 2.500 1.100 2.500 2.500 0 3-2 5-4 5-1.200 0-2-.8-3-2-1 1.200-1.800 2-3 2-2 0-4-2-4-5zM6.500 9h1M12.500 9h1",
   bolt: "M11 2.500 4.500 11h5l-1 6.500L15 9h-5z",
+  pin: "M12.500 3.500l4 4-2.500 1-3 3 .5 3.500L4.500 8 8 8.500l3-3z M7.500 12.500 3.500 16.500",
+  pause: "M7.500 5v10M12.500 5v10",
   down: "M10 5v10M5.500 10.500 10 15l4.500-4.500",
 };
 const svg = (name) => `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
@@ -54,6 +56,7 @@ const S = {
   me: null, people: new Map(), channels: [], groups: new Map(), lasts: {}, reads: {}, blocks: new Set(), reports: 0,
   room: null, rooms: new Map(), typing: new Map(), mode: null, // mode: { kind: "reply"|"edit", id }
   priority: new Set(), // owner only: who has priority access
+  lockdown: false, pins: {},
   shown: new Set(), view: "chat",
 };
 let ws = null, rid = 0, tries = 0, gone = false;
@@ -137,6 +140,7 @@ function on(m) {
       S.groups = new Map(m.groups.map((g) => [g.id, g]));
       S.lasts = m.lasts; S.reads = m.reads; S.blocks = new Set(m.blocks); S.reports = m.reports;
       S.priority = new Set(m.priority || []);
+      S.lockdown = !!m.lockdown; S.pins = m.pins || {};
       S.rooms.clear(); // anything could have changed while we were away
       document.body.classList.remove("loading");
       let want = S.room;
@@ -229,6 +233,17 @@ function on(m) {
     }
     case "banned": S.banned = true; return;
     case "prioritylist": S.priority = new Set(m.ids); return;
+    case "settings": {
+      S.lockdown = !!m.lockdown;
+      toast(S.lockdown ? "The chat is paused. Only mods and admins can talk." : "The chat is back on.");
+      drawHead();
+      return;
+    }
+    case "pins": {
+      S.pins[m.room] = m.ids;
+      if (m.room === S.room) { drawHead(); drawFeed(); }
+      return;
+    }
     case "priority": {
       toast(m.on ? "You got priority access! Your Lookout will show you how to switch." : "Your priority access was removed.");
       try { if (embedded) window.parent.lookoutPriorityNow?.(); } catch {}
@@ -406,17 +421,25 @@ function drawHead() {
   $("title").textContent = info.title;
   $("topic").textContent = info.topic;
   const acts = [];
+  const chip = (icon, label, fn) => { const b = el("button", { type: "button", className: "chip", innerHTML: svg(icon) }); b.append(el("span", { textContent: label })); b.onclick = fn; b.title = label; return b; };
+  const pinCount = (S.pins[S.room] || []).length;
+  if (pinCount) { const b = chip("pin", `Pinned ${pinCount}`, (e) => pinnedPop(e.currentTarget)); b.id = "pinsbtn"; acts.push(b); }
+  if (myRank() >= RANK.admin) {
+    const b = chip("pause", S.lockdown ? "Resume chat" : "Pause chat", () => call("lockdown", { on: !S.lockdown }).catch(fail));
+    b.setAttribute("aria-pressed", S.lockdown);
+    acts.push(b);
+  }
   if (info.kind === "g") {
-    const chip = (icon, label, fn) => { const b = el("button", { type: "button", className: "chip", innerHTML: svg(icon) }); b.append(el("span", { textContent: label })); b.onclick = fn; b.title = label; return b; };
     acts.push(chip("addperson", "Add people", () => groupDialog(info.group)));
     acts.push(chip("pencil", "Rename", () => renameGroup(info.group)));
     acts.push(chip("leave", "Leave", () => leaveGroup(info.group)));
   }
   $("headactions").replaceChildren(...acts);
   const c = info.channel;
-  const canPost = !(c?.locked && myRank() < RANK.admin);
+  const paused = S.lockdown && myRank() < RANK.mod;
+  const canPost = !(c?.locked && myRank() < RANK.admin) && !paused;
   $("input").disabled = $("sendbtn").disabled = !canPost;
-  $("input").placeholder = !canPost ? "Only admins can post here" : `Message ${info.kind === "c" ? "#" + c.name : info.title}${info.kind === "c" && S.me.anon ? " anonymously" : ""}${c?.slowmode && myRank() < RANK.mod ? ` · slow mode ${c.slowmode}s` : ""}`;
+  $("input").placeholder = paused ? "The chat is paused by the owner right now" : !canPost ? "Only admins can post here" : `Message ${info.kind === "c" ? "#" + c.name : info.title}${info.kind === "c" && S.me.anon ? " anonymously" : ""}${c?.slowmode && myRank() < RANK.mod ? ` · slow mode ${c.slowmode}s` : ""}`;
   document.title = `${info.kind === "c" ? "#" + info.title : info.title} - Chat`;
   updateTitle();
 }
@@ -485,7 +508,7 @@ function messageEl(m, cont) {
     li.append(el("span", { textContent: m.text }), el("time", { textContent: fmtTime(m.at) }));
     return li;
   }
-  const li = el("li", { className: "msg" + (cont ? " cont" : "") + (m.author !== S.me.id && mentionsMe(m.text) ? " mention" : "") });
+  const li = el("li", { className: "msg" + (cont ? " cont" : "") + (m.author !== S.me.id && mentionsMe(m.text) ? " mention" : "") + ((S.pins[m.room] || []).includes(m.id) ? " pinnedmsg" : "") });
   li.dataset.id = m.id;
   const hiddenMsg = S.blocks.has(m.author) && !S.shown.has(m.id);
   if (m.reply) {
@@ -551,6 +574,8 @@ function messageMenu(m, anchor) {
     ["copy", "Copy text", () => navigator.clipboard?.writeText(m.text).then(() => toast("Copied"), () => toast("Couldn't copy"))],
   ];
   if (m.author === S.me.id) items.push(["edit", "Edit message", () => setMode({ kind: "edit", id: m.id })]);
+  const pinned = (S.pins[m.room] || []).includes(m.id);
+  if (m.room[0] === "g" || myRank() >= RANK.mod) items.push(["pin", pinned ? "Unpin message" : "Pin message", () => call("pin", { id: m.id, on: !pinned }).then(() => toast(pinned ? "Unpinned" : "Pinned. Find it with the Pinned button at the top.")).catch(fail)]);
   if (m.author !== S.me.id) items.push(["flag", "Report message", () => reportMessage(m)]);
   if (canDelete(m)) items.push(["trash", "Delete message", () => deleteMessage(m), "danger"]);
   menuPop(anchor, items);
@@ -796,6 +821,24 @@ function profileCard(id, anchor) {
         else add("block", "Ban from chat", () => confirmBox(`Ban ${p.name} from the chat?`, "They won't be able to open the chat until you unban them. Banned people show at the top of the member list for admins.", "Ban", () => call("ban", { user: id, on: true }).catch(fail)), "danger");
       }
     }
+  }
+  pop.replaceChildren(...kids);
+  place(anchor);
+}
+async function pinnedPop(anchor) {
+  pop.className = "card pins";
+  pop.replaceChildren(el("div", { className: "label", textContent: "Pinned messages" }), el("p", { className: "empty", textContent: "Loading" }));
+  place(anchor);
+  let msgs;
+  try { msgs = (await call("pins", { room: S.room })).msgs; } catch (e) { return fail(e); }
+  if (pop.hidden) return;
+  const kids = [el("div", { className: "label", textContent: "Pinned messages" })];
+  if (!msgs.length) kids.push(el("p", { className: "empty", textContent: "Nothing pinned." }));
+  for (const m of msgs) {
+    const a = authorOf(m);
+    const b = el("button", { type: "button", className: "pinned" }, el("span", { className: "pinwho" }, nameEl(a), el("time", { textContent: fmtWhen(m.at) })), el("span", { className: "pintext", textContent: m.text }));
+    b.onclick = () => { closePop(); jumpTo(m.id); };
+    kids.push(b);
   }
   pop.replaceChildren(...kids);
   place(anchor);

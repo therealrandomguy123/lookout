@@ -254,3 +254,11 @@ body.loading #boot { display: grid; }
 .role.anon { color: var(--soft); border-color: var(--line); background: rgb(255 255 255 / .05); font-weight: 600; }
 #mecard.anon { background: repeating-linear-gradient(135deg, rgb(0 0 0 / .18), rgb(0 0 0 / .18) 8px, rgb(255 255 255 / .03) 8px 16px); }
 #anonbtn[aria-pressed="true"] { color: var(--on-accent); background: var(--grad); }
+.msg.pinnedmsg::after { content: ""; position: absolute; right: 1.2rem; top: .5rem; width: .5rem; height: .5rem; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+#headactions .chip[aria-pressed="true"] { color: var(--on-accent); background: var(--grad); border-color: transparent; }
+#pop.pins { width: min(24rem, calc(100vw - 1rem)); max-height: 60vh; overflow-y: auto; }
+#pop .pinned { display: grid; gap: .2rem; width: 100%; padding: .55rem .65rem; border-radius: 10px; text-align: left; }
+#pop .pinned:hover { background: rgb(255 255 255 / .07); }
+.pinwho { display: flex; gap: .5rem; align-items: baseline; }
+.pinwho time { color: var(--soft); font-size: .75rem; }
+.pintext { color: var(--ink); font-size: .9rem; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; white-space: pre-wrap; }

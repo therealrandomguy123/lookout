@@ -67,6 +67,7 @@ const Cloud = {
         const old = JSON.parse(localStorage.getItem("lookout-saved"));
         if (old?.length) profile.tiles = old.map(({ title, url }) => ({ id: uid(), title, url }));
       } catch {}
+      if (this.me.defaults) profile.settings = { ...this.me.defaults }; // the owner's starting look for new people
       this.touch("profile");
     }
     picture = pic || "";

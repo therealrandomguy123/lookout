@@ -350,6 +350,15 @@ async function priorityOffer(force = false) {
   box.showModal();
   go.focus();
 }
+function drawDataNote() {
+  const d = Cloud.me?.data;
+  const box = $("datanote");
+  box.hidden = !d || d.used < d.cap * 0.8;
+  if (box.hidden) return;
+  box.textContent = d.used >= d.cap
+    ? "You've used this month's data on this Lookout, so pages won't load until the 1st. Ask the owner if you need more."
+    : `You've used ${Math.round((d.used / d.cap) * 100)}% of this month's data on this Lookout.`;
+}
 function drawChatButton() {
   const on = !!(Cloud.me?.chat && set.showChat);
   $("chatbtn").hidden = !on;
@@ -408,5 +417,6 @@ function drawHome() {
   drawFeedbackBox();
   drawChatButton();
   drawPriority();
+  drawDataNote();
   loadWeather();
 }

@@ -3,6 +3,9 @@ const $ = (id) => document.getElementById(id);
 Sky.start($("sky"));
 let signingUp = false;
 let inviteMode = false;
+let watched = false;
+// An invite link looks like https://your-lookout/?invite=CODE
+const linkInvite = (new URLSearchParams(location.search).get("invite") || "").replace(/[^A-Z0-9]/gi, "").toUpperCase().slice(0, 20);
 
 function show(up) {
   signingUp = up;
@@ -11,7 +14,8 @@ function show(up) {
     : "Sign in to get your tabs, settings and sites back.";
   $("againrow").hidden = !up;
   $("again").required = up;
-  $("inviterow").hidden = !(up && inviteMode);
+  $("inviterow").hidden = !(up && (inviteMode || linkInvite));
+  $("watchnote").hidden = !(up && watched);
   $("invite").required = up && inviteMode;
   $("password").autocomplete = up ? "new-password" : "current-password";
   $("enter").textContent = up ? "Sign up" : "Sign in";
@@ -48,7 +52,8 @@ $("door").onsubmit = async (e) => {
     return;
   }
   try {
-    const { ready, signupOpen, private: isPrivate, priority: isPriority, invite, maintenance } = await Vault.json("state");
+    const state = await Vault.json("state");
+    const { ready, signupOpen, private: isPrivate, priority: isPriority, invite, maintenance } = state;
     if (!ready) {
       $("intro").textContent = "One step left: this site needs a database to save your account. In your host's settings, add an environment variable named DATABASE_URL. The README file shows how to get one for free.";
       return;
@@ -58,8 +63,11 @@ $("door").onsubmit = async (e) => {
       return;
     }
     inviteMode = !!invite;
-    show(false);
-    $("swap").hidden = !signupOpen;
+    watched = !!state.watched;
+    if (linkInvite) $("invite").value = linkInvite;
+    show(!!linkInvite && !isPriority);
+    if (linkInvite && !isPriority) $("intro").textContent = "You've been invited! Pick a username and password to make your account.";
+    $("swap").hidden = !signupOpen && !linkInvite;
     if (isPrivate && !signupOpen) $("intro").textContent = "This Lookout is private. Sign in to continue.";
     if (isPriority) {
       $("brand").textContent = "Lookout Priority";

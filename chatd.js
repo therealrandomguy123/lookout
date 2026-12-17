@@ -66,6 +66,11 @@ export function makeChat({ query: q, secret = () => null, onPriority = async () 
       await q(`alter table chat_reactions add column if not exists anon boolean not null default false`);
       await q(`alter table chat_people add column if not exists anon boolean not null default false`);
       await q(`alter table chat_reports add column if not exists anon boolean not null default false`);
+      await q(`create table if not exists chat_pins (
+        room text not null, message_id bigint not null references chat_messages(id) on delete cascade,
+        pinned_by int not null, pinned_at timestamptz not null default now(), primary key (room, message_id))`);
+      const saved = (await q("select value from meta where name = 'chat_settings'")).rows[0];
+      try { if (saved) Object.assign(settings, JSON.parse(saved.value)); } catch {}
       if (!(await q("select 1 from chat_channels limit 1")).rowCount) {
         let pos = 0;
         for (const [category, name, topic, locked] of SEED) {
@@ -105,6 +110,21 @@ export function makeChat({ query: q, secret = () => null, onPriority = async () 
   const savePerson = (p) => q(`insert into chat_people (user_id, role, muted_until, banned, anon) values ($1,$2,$3,$4,$5)
     on conflict (user_id) do update set role = excluded.role, muted_until = excluded.muted_until, banned = excluded.banned, anon = excluded.anon`,
     [p.id, p.role, p.mutedUntil ? new Date(p.mutedUntil) : null, p.banned, !!p.anon]);
+  // ---------- chat-wide settings: lockdown and the word filter ----------
+  const settings = { lockdown: false, words: [] };
+  const saveSettings = () => q(`insert into meta values ('chat_settings', $1) on conflict (name) do update set value = excluded.value`, [JSON.stringify(settings)]);
+  const LEET = { 0: "o", 1: "i", 3: "e", 4: "a", 5: "s", 7: "t", "@": "a", $: "s", "!": "i" };
+  const squash = (t) => String(t).toLowerCase().replace(/[013457@$!]/g, (c) => LEET[c]).replace(/[^\p{L}\p{N}\s]/gu, "");
+  function blocked(text) {
+    if (!settings.words.length) return false;
+    const flat = squash(text), joined = flat.replace(/\s+/g, "");
+    const words = new Set(flat.split(/\s+/));
+    return settings.words.some((w) => (w.length >= 4 ? joined.includes(w) : words.has(w)));
+  }
+  const filterCheck = (myRank, ...texts) => {
+    if (myRank < RANK.admin && texts.some((t) => t && blocked(t))) throw no("That has a word that isn't allowed here.");
+  };
+
   // A tag like "Anonymous 4821" that stays the same for one person for one day.
   function tagOf(id) {
     const day = new Date().toISOString().slice(0, 10);
@@ -271,7 +291,10 @@ export function makeChat({ query: q, secret = () => null, onPriority = async () 
     const blocks = (await q("select blocked from chat_blocks where user_id = $1", [me])).rows.map((r) => r.blocked);
     const reports = rank(me) >= RANK.mod ? Number((await q("select count(*)::int as n from chat_reports")).rows[0].n) : 0;
     const pri = me === OWNER_ID ? [...(await priorityIds())] : undefined;
-    sendTo(ws, { t: "init", me: pub(p, me), people: [...people.values()].map((x) => pub(x, me)), channels, groups, lasts, reads, blocks, reports, priority: pri });
+    const pinRows = (await q("select room, message_id from chat_pins")).rows;
+    const pins = {};
+    for (const x of pinRows) if (x.room[0] === "c" || groupIds.includes(Number(x.room.slice(1)))) (pins[x.room] ||= []).push(Number(x.message_id));
+    sendTo(ws, { t: "init", lockdown: settings.lockdown, pins, me: pub(p, me), people: [...people.values()].map((x) => pub(x, me)), channels, groups, lasts, reads, blocks, reports, priority: pri });
   }
 
   // ---------- what people can do ----------
@@ -300,6 +323,8 @@ export function makeChat({ query: q, secret = () => null, onPriority = async () 
         if (text.length > MAX_TEXT) throw no(`Messages can be up to ${MAX_TEXT} characters.`);
         if (p.mutedUntil > Date.now()) throw no(`You're timed out until ${new Date(p.mutedUntil).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}.`);
         if (r.kind === "c" && r.channel.locked && myRank < RANK.admin) throw no("Only admins can post here.");
+        if (settings.lockdown && myRank < RANK.mod) throw no("The chat is paused right now. Try again later.");
+        filterCheck(myRank, text);
         if (r.kind === "c" && r.channel.slowmode && myRank < RANK.mod) {
           const key = me + ":" + r.id, last = slow.get(key) || 0, wait = r.channel.slowmode * 1000 - (Date.now() - last);
           if (wait > 0) throw no(`Slow mode is on. Wait ${Math.ceil(wait / 1000)} more seconds.`);
@@ -317,6 +342,8 @@ export function makeChat({ query: q, secret = () => null, onPriority = async () 
       case "edit": {
         const text = String(m.text ?? "").replace(/\r/g, "").trim();
         if (!text || text.length > MAX_TEXT) throw no(`Messages need 1 to ${MAX_TEXT} characters.`);
+        if (settings.lockdown && myRank < RANK.mod) throw no("The chat is paused right now. Try again later.");
+        filterCheck(myRank, text);
         const row = (await q("update chat_messages set text = $3, edited_at = now() where id = $1 and author = $2 returning *", [Number(m.id), me, text])).rows[0];
         if (!row) throw no("You can only edit your own messages.");
         const [msg] = await shape([row]);
@@ -380,6 +407,7 @@ export function makeChat({ query: q, secret = () => null, onPriority = async () 
         const blockedBy = (await q("select user_id from chat_blocks where blocked = $1 and user_id = any($2::int[])", [me, others])).rows.map((r) => r.user_id);
         if (blockedBy.length) throw no(`${people.get(blockedBy[0]).name} isn't taking messages from you.`);
         const name = cleanName(m.name, 40);
+        filterCheck(myRank, name);
         if (others.length === 1 && !name) { // a plain DM: reuse the one you already have
           const old = (await q(`select g.id from chat_groups g where g.name = '' and
             (select count(*) from chat_group_members x where x.group_id = g.id) = 2 and
@@ -414,6 +442,7 @@ export function makeChat({ query: q, secret = () => null, onPriority = async () 
         const r = await room("g" + Number(m.id), me);
         if (!r) throw no("You're not in that group chat.");
         if (r.group.members.size === 2 && !r.group.name && !cleanName(m.name, 40)) return;
+        filterCheck(myRank, m.name);
         r.group.name = cleanName(m.name, 40);
         await q("update chat_groups set name = $2 where id = $1", [r.id, r.group.name]);
         for (const u of r.group.members) tellPerson(u, { t: "group", g: groupPub(r.group) });
@@ -548,6 +577,34 @@ export function makeChat({ query: q, secret = () => null, onPriority = async () 
         tellAll((viewer) => ({ t: "person", p: pub(target, viewer) }));
         return;
       }
+      case "lockdown": {
+        if (myRank < RANK.admin) throw no("Only admins can pause the chat.");
+        settings.lockdown = !!m.on;
+        await saveSettings();
+        tellAll({ t: "settings", lockdown: settings.lockdown });
+        return;
+      }
+      case "pin": {
+        const row = (await q("select id, channel_id, group_id from chat_messages where id = $1", [Number(m.id)])).rows[0];
+        if (!row) throw no("That message is gone.");
+        const r = await room(row.channel_id ? "c" + row.channel_id : "g" + row.group_id, me);
+        if (!r) throw no("You can't pin that.");
+        if (r.kind === "c" && myRank < RANK.mod) throw no("Only mods can pin messages in channels.");
+        if (m.on) {
+          const n = Number((await q("select count(*)::int as n from chat_pins where room = $1", [r.key])).rows[0].n);
+          if (n >= 50) throw no("That chat has 50 pinned messages. Unpin some first.");
+          await q("insert into chat_pins (room, message_id, pinned_by) values ($1,$2,$3) on conflict do nothing", [r.key, row.id, me]);
+        } else await q("delete from chat_pins where room = $1 and message_id = $2", [r.key, row.id]);
+        const ids = (await q("select message_id from chat_pins where room = $1 order by pinned_at desc", [r.key])).rows.map((x) => Number(x.message_id));
+        tell(r, { t: "pins", room: r.key, ids });
+        return;
+      }
+      case "pins": {
+        const r = await room(m.room, me);
+        if (!r) throw no("That chat isn't there anymore.");
+        const rows = (await q("select m.* from chat_pins p join chat_messages m on m.id = p.message_id where p.room = $1 order by p.pinned_at desc", [r.key])).rows;
+        return { msgs: (await shape(rows)).map((x) => view(x, me)) };
+      }
       case "anon": {
         p.anon = !!m.on;
         await savePerson(p);
@@ -580,6 +637,11 @@ export function makeChat({ query: q, secret = () => null, onPriority = async () 
     throw no("Unknown action.");
   }
 
+  // A stand-in connection, so the admin panel can act as the owner.
+  function adminWs() {
+    if (!people.has(OWNER_ID)) people.set(OWNER_ID, { id: OWNER_ID, name: "Owner", role: "owner", mutedUntil: 0, banned: false, anon: false });
+    return { me: OWNER_ID, readyState: 3 };
+  }
   async function priorityChanged(id, on) {
     tellPerson(id, { t: "priority", on });
     const ids = [...(await priorityIds())];
@@ -589,6 +651,31 @@ export function makeChat({ query: q, secret = () => null, onPriority = async () 
   return {
     ready,
     priorityChanged(id, on) { priorityChanged(id, on).catch(() => {}); },
+    kickAll() { for (const ws of sockets) if (ws.me !== OWNER_ID) ws.close(4000, "kicked"); },
+    // The admin panel acts as the owner.
+    async adminView() {
+      await ready();
+      await loadPeople(true);
+      await loadChannels();
+      const reports = (await act(adminWs(), { t: "reports" })).reports;
+      const list = [...people.values()].filter((p) => p.id !== OWNER_ID).map((p) => ({ ...pub(p, OWNER_ID), anon: !!p.anon }));
+      return {
+        settings: { ...settings }, reports, people: list, channels: channels.length,
+        messages: Number((await q("select count(*)::int as n from chat_messages")).rows[0].n),
+        online: online.size,
+      };
+    },
+    async adminAct(m) {
+      await ready();
+      await loadPeople();
+      if (m.t === "words") {
+        settings.words = [...new Set((Array.isArray(m.words) ? m.words : []).map((w) => squash(w).replace(/\s+/g, "")).filter((w) => w.length >= 2))].slice(0, 300);
+        await saveSettings();
+        return { settings: { ...settings } };
+      }
+      if (!["role", "mute", "ban", "lockdown", "report.done", "report.mute"].includes(m.t)) throw no("Unknown action.");
+      return act(adminWs(), m);
+    },
     // Called by the server once it knows who is connecting.
     upgrade(req, socket, head, me, ownerName) {
       wss.handleUpgrade(req, socket, head, async (ws) => {

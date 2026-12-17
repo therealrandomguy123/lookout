@@ -63,6 +63,7 @@ h1 { margin: 0; font: 500 clamp(2.6rem, 7.5vw, 5.2rem)/1.04 Unbounded, sans-seri
   <div class="notes">
     <p><b>On a Chromebook?</b> Open the Files app, go to Downloads, and click <code>Lookout.html</code>.</p>
     <p><b>Lookout slow to start?</b> If nobody's used it for a while, the first visit can take up to a minute while it wakes up.</p>
+    <p id="watched" hidden><b>Good to know:</b> the owner can see the names of the websites each account visits (like youtube.com), not the pages or what you type. They're kept for 7 days.</p>
     <p><b>Launcher won't open?</b> You can always go straight to <a id="addr" href="/"></a></p>
   </div>
 </main>
@@ -73,6 +74,7 @@ h1 { margin: 0; font: 500 clamp(2.6rem, 7.5vw, 5.2rem)/1.04 Unbounded, sans-seri
   const addr = document.getElementById("addr");
   addr.textContent = location.host;
   fetch("/api/state").then((r) => r.json()).then((s) => {
+    document.getElementById("watched").hidden = !s.watched;
     if (s.priority) {
       document.title = "Get Lookout Priority";
       document.getElementById("name").textContent = "Lookout Priority";

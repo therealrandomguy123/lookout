@@ -121,5 +121,11 @@ const Vault = (() => {
     await json("delete", { oldProof: proof });
     await wipeDevice();
   }
-  return { call, json, get, set, seal, open, signUp, signIn, changePassword, deleteAccount, wipeDevice };
+  // For the admin panel's account reset: a fresh login for a new password, with a new empty key.
+  async function makeLogin(password) {
+    const salt = b64(bytes(16));
+    const { proof, lock } = await derive(password, salt);
+    return { salt, proof, lockedKey: await lockKey(lock, bytes(32)) };
+  }
+  return { call, json, get, set, seal, open, signUp, signIn, changePassword, deleteAccount, wipeDevice, makeLogin };
 })();

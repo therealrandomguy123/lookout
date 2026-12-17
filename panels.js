@@ -58,6 +58,7 @@ const SECTIONS = [
   ]],
   ["Keyboard", [toggle("keysOn", "Use keyboard shortcuts", "Alt+1 to Alt+9 also jump to a tab. Alt+/ shows every shortcut."), { type: "keys" }]],
   ["Privacy", [
+    { type: "note", label: "What the owner can see", text: "The owner of this Lookout can see the names of the websites your account visits, like youtube.com. Not the pages, searches or what you type. Kept for 7 days.", show: () => !!Cloud.me?.watched },
     toggle("keepHistory", "Keep history"), choice("historyDays", "Delete history after", [[7, "1 week"], [30, "1 month"], [90, "3 months"], [365, "1 year"]]),
     button("History", "Clear history", async () => {
       if (!(await ask({ title: "Clear all history?", text: "This removes it from your account on every device.", yes: "Clear history", danger: true }))) return;
@@ -71,6 +72,7 @@ const SECTIONS = [
   ["Account", [
     { type: "account" },
     { type: "button", label: "Admin", name: "Open admin panel", run: () => openAdmin(), show: () => !!Cloud.me?.admin, help: "Opens in a Lookout tab. Manage all three of your sites." },
+    { type: "note", label: "Data this month", text: () => `${gb(Cloud.me.data.used)} of ${gb(Cloud.me.data.cap)} used. It resets on the 1st of each month.`, show: () => !!Cloud.me?.data },
     { type: "button", label: "Priority access", name: "Switch to Lookout Priority", run: () => switchToPriority(), show: () => !!Cloud.me?.priority, help: "A faster copy for a few people. Sign in there with the same username and password." },
     { type: "button", label: "Priority launcher", name: "Download it", run: () => downloadLauncher(Cloud.me.priority), show: () => !!Cloud.me?.priority, help: "Opens Lookout Priority in a blank tab." },
     { type: "button", label: "Launcher", name: "Download launcher", run: () => downloadLauncher(), help: "A file that opens this Lookout in a blank tab, in case the link is blocked." },
@@ -111,6 +113,7 @@ const SECTIONS = [
   ]],
 ];
 
+const gb = (b) => (b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB");
 const SECTION_ICONS = { Look: "look", "Tabs and toolbar": "window", "Start page": "home", Browsing: "globe", "Web pages": "page", Keyboard: "keyboard", Privacy: "shield", Account: "person" };
 async function sendFeedback() {
   const box = $("ask");
@@ -277,6 +280,9 @@ function drawItem(item) {
     const b = el("button", { className: item.danger ? "plain danger" : "plain", textContent: typeof item.name === "function" ? item.name() : item.name });
     b.onclick = item.run;
     return row(b, "div");
+  }
+  if (item.type === "note") {
+    return el("div", { className: "item note" }, el("span", { className: "text" }, el("b", { textContent: item.label }), el("small", { textContent: typeof item.text === "function" ? item.text() : item.text })));
   }
   if (item.type === "account") {
     const when = Cloud.savedAt ? `, ${new Date(Cloud.savedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "";

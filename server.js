@@ -13,6 +13,9 @@ import { server as wisp, logging } from "@mercuryworkshop/wisp-js/server";
 import * as store from "./store.js";
 import { WebSocketServer, WebSocket } from "ws";
 import { makeChat } from "./chatd.js";
+// The tunnel library's own connection class. Lookout wraps it to note which site names each
+// person visits, only when the owner has the activity log on, and everyone is told.
+const { NodeTCPSocket } = await import(new URL("../server/net.mjs", import.meta.resolve("@mercuryworkshop/wisp-js/server")));
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -35,6 +38,7 @@ const PRIVATE = OWNER.length > 0;
 // only the people the owner gave priority access, and has no limits.
 const PRIORITY = !PRIVATE && (process.env.SITE_MODE || "").trim().toLowerCase() === "priority";
 const ROOMY = PRIVATE || PRIORITY; // no fair-use limits
+const SITE_NAME = PRIVATE ? "private" : PRIORITY ? "priority" : "public";
 const isOwner = (name) => !PRIVATE || store.nameKey(name) === store.nameKey(OWNER);
 const MAX_ACCOUNTS = Number(process.env.MAX_ACCOUNTS) || 50;
 const TUNNELS_PER_PERSON = Number(process.env.TUNNELS_PER_PERSON) || 6;
@@ -267,6 +271,7 @@ const sameSite = (req) => {
   try { return new URL(req.headers.origin).host === req.headers.host; } catch { return false; }
 };
 const LIMITS = { profile: 4e6, sites: 6e6, picture: 2e6 };
+const speedBytes = crypto.randomBytes(5 * 1048576); // random, so nothing along the way can squeeze it smaller
 
 async function api(req, res, url) {
   const send = (data, status = 200) => {
@@ -277,14 +282,23 @@ async function api(req, res, url) {
     if (url.pathname === "/api/state") return send({ ready: false });
     throw new Problem(503, "This site has no database yet.");
   }
+  // Speed test endpoints, open to the admin panel on your other sites.
+  if (url.pathname === "/api/ping" || url.pathname === "/api/speed") {
+    const head = { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store", "Content-Type": url.pathname === "/api/ping" ? "application/json" : "application/octet-stream" };
+    if (url.pathname === "/api/ping") return res.writeHead(200, head).end(JSON.stringify({ t: Date.now() }));
+    const mb = Math.max(0.25, Math.min(5, Number(url.searchParams.get("mb")) || 1));
+    res.writeHead(200, { ...head, "Content-Length": String(Math.round(mb * 1048576)) });
+    return res.end(speedBytes.subarray(0, Math.round(mb * 1048576)));
+  }
   await ready();
+  runSchedule().catch(() => {});
   if (url.pathname.startsWith("/api/admin/")) return adminApi(req, res, url, send);
   if (maintenanceText() && !["/api/state", "/api/notice"].includes(url.pathname)) throw new Problem(503, maintenanceText());
   const route = `${req.method} ${url.pathname}`;
   if (req.method !== "GET" && !sameSite(req)) throw new Problem(403, "That request came from another site.");
 
   if (route === "GET /api/state") {
-    return send({ ready: true, signupOpen: await signupOpen(), private: PRIVATE, priority: PRIORITY, invite: !PRIVATE && signupMode() === "invite", maintenance: maintenanceText() });
+    return send({ ready: true, signupOpen: await signupOpen(), private: PRIVATE, priority: PRIORITY, watched: logOn(), invite: !PRIVATE && signupMode() === "invite", maintenance: maintenanceText() });
   }
   if (route === "GET /api/notice") return send({ announcement: admin.announcement || null, maintenance: maintenanceText(), rev: admin.rev || 0 });
   if (route === "POST /api/salt") return send({ salt: await store.saltFor(String((await readJson(req)).username || "").slice(0, 60)) });
@@ -294,19 +308,25 @@ async function api(req, res, url) {
     const username = String(b.username || "").trim();
     if (PRIORITY) throw new Problem(403, "You can't make accounts here. Make one on the public Lookout, then ask the owner for priority access.");
     if (username.length < 2 || username.length > 30) throw new Problem(400, "Pick a username between 2 and 30 characters.");
-    if (!PRIVATE && signupMode() === "closed") throw new Problem(403, "Sign-up is closed on this site.");
     let invite = null;
-    if (!PRIVATE && signupMode() === "invite") {
-      const given = String(b.invite || "").trim().toUpperCase();
+    const given = String(b.invite || "").trim().toUpperCase();
+    if (!PRIVATE && (given || signupMode() === "invite")) {
       invite = (admin.invites || []).find((i) => i.code === given);
-      if (!invite) throw new Problem(403, "That invite code isn't right.");
-      if (invite.max && invite.uses >= invite.max) throw new Problem(403, "That invite code has been used up.");
+      if (!invite && signupMode() === "invite") throw new Problem(403, "That invite code isn't right.");
+      if (invite && invite.max && invite.uses >= invite.max) throw new Problem(403, "That invite code has been used up.");
     }
-    const made = await store.createUser({ username, salt: code(b.salt), proof: code(b.proof), lockedKey: code(b.lockedKey) }, signupRules());
+    // A priority invite lets people in even while sign-up is closed.
+    const rules = invite?.priority && signupMode() !== "lock" ? { max: maxAccounts() } : signupRules();
+    if (!PRIVATE && signupMode() === "closed" && !invite?.priority) throw new Problem(403, "Sign-up is closed on this site.");
+    const made = await store.createUser({ username, salt: code(b.salt), proof: code(b.proof), lockedKey: code(b.lockedKey) }, rules);
     if (made.closed) throw new Problem(403, PRIVATE ? "This Lookout is private." : "Sign-up is closed on this site.");
     if (made.full) throw new Problem(403, "This Lookout is full. Ask the owner for a spot.");
     if (made.taken) throw new Problem(409, "That username is taken.");
-    if (invite) { invite.uses = (invite.uses || 0) + 1; await saveAdmin(); }
+    if (invite) {
+      invite.uses = (invite.uses || 0) + 1;
+      if (invite.priority && made.id) { await store.setPriority(made.id, true); priorityAt = 0; }
+      await saveAdmin();
+    }
     startSession(req, res, made);
     return send({ id: made.id });
   }
@@ -334,7 +354,8 @@ async function api(req, res, url) {
   if (!me) throw new Problem(401, "Sign in first.");
   if (route === "GET /api/me") {
     return send({ id: me.id, username: me.username, versions: await store.versions(me.id), blocked: (admin.blocked || []).filter(validHost), admin: PRIVATE && isOwner(me.username), feedback: !PRIVATE, chat: chatOn(),
-      site: PRIVATE ? "private" : PRIORITY ? "priority" : "public",
+      site: SITE_NAME, watched: logOn(), defaults: admin.defaults || null,
+      data: capFor(me.id) ? { cap: capFor(me.id) * GB, used: await monthUsedNow(me.id).catch(() => 0) } : null,
       priority: !ROOMY && !!PRIORITY_SITE && (await hasPriority(me.id)) ? PRIORITY_SITE : null });
   }
   if (route === "POST /api/signout-all") {
@@ -395,8 +416,58 @@ const keyHash = (k) => crypto.createHash("sha256").update(String(k)).digest("hex
 function flush(id, sock) {
   const total = sock.bytesRead + sock.bytesWritten;
   const extra = total - (sock.counted || 0);
-  if (extra > 0) { sock.counted = total; store.addUsage(id, extra).catch(() => {}); }
+  if (extra > 0) {
+    sock.counted = total;
+    store.addUsage(id, extra).catch(() => {});
+    store.addDaily(SITE_NAME, id, extra).catch(() => {});
+    if (monthCache.has(id)) monthCache.get(id).bytes += extra;
+  }
 }
+// ---------- monthly data caps (public site only) ----------
+const GB = 1e9;
+const monthCache = new Map(); // id -> { bytes, at }
+async function monthUsedNow(id) {
+  let c = monthCache.get(id);
+  if (!c || Date.now() - c.at > 10 * 60_000) { c = { bytes: await store.monthUsed(SITE_NAME, id), at: Date.now() }; monthCache.set(id, c); }
+  return c.bytes + unsaved(id);
+}
+const capFor = (id) => (ROOMY ? null : admin.dataCaps?.[id] ?? admin.dataCapGB ?? null);
+async function overCap(id) {
+  const cap = capFor(id);
+  return cap ? (await monthUsedNow(id)) >= cap * GB : false;
+}
+if (!ROOMY) setInterval(async () => {
+  for (const [id, set] of live) if (set.size && (await overCap(id).catch(() => false))) for (const sock of set) { flush(id, sock); sock.destroy(); }
+}, 60_000).unref();
+
+// ---------- activity log: which site names each person visits ----------
+const logOn = () => !PRIVATE && admin.activityLog !== false;
+const TWO_PART = new Set("co.uk org.uk ac.uk gov.uk me.uk com.au net.au org.au edu.au co.nz co.jp ne.jp co.kr com.br com.mx com.ar co.in co.za com.tr com.cn com.hk com.sg com.tw co.il".split(" "));
+function siteOf(host) {
+  host = String(host).toLowerCase().replace(/\.$/, "");
+  if (/^[\d.]+$/.test(host) || host.includes(":")) return host;
+  const parts = host.split(".");
+  return parts.slice(TWO_PART.has(parts.slice(-2).join(".")) ? -3 : -2).join(".");
+}
+const visitBuffer = new Map(); // "id|site" -> hits
+function noteVisit(id, host) {
+  if (!logOn()) return;
+  const key = id + "|" + siteOf(host);
+  visitBuffer.set(key, (visitBuffer.get(key) || 0) + 1);
+}
+function flushVisits() {
+  if (!visitBuffer.size) return;
+  const rows = [...visitBuffer].map(([k, hits]) => { const i = k.indexOf("|"); return [Number(k.slice(0, i)), k.slice(i + 1), hits]; });
+  visitBuffer.clear();
+  store.addVisits(SITE_NAME, rows).catch(() => {});
+}
+if (!PRIVATE) {
+  setInterval(flushVisits, 60_000).unref();
+  setInterval(() => store.pruneVisits().catch(() => {}), 6 * 3600_000).unref();
+}
+const socketFor = (id) => class extends NodeTCPSocket {
+  constructor(hostname, port) { super(hostname, port); noteVisit(id, hostname); }
+};
 setInterval(() => { for (const [id, set] of live) for (const sock of set) flush(id, sock); }, 5 * 60_000).unref();
 const unsaved = (id) => [...(live.get(id) || [])].reduce((n, s) => n + s.bytesRead + s.bytesWritten - (s.counted || 0), 0);
 async function kick(id) {
@@ -410,8 +481,29 @@ function adminSettings() {
     tunnelsPerPerson: admin.tunnelsPerPerson || null, defaultTunnels: TUNNELS_PER_PERSON,
     blocked: admin.blocked || [], announcement: admin.announcement || null,
     maintenance: admin.maintenance || { on: false, text: "" }, invites: admin.invites || [],
+    dataCapGB: admin.dataCapGB || null, dataCaps: admin.dataCaps || {}, activityLog: logOn(),
+    schedule: admin.schedule || [], defaults: admin.defaults || {},
+    links: { friends: FRIENDS_SITE || null, priority: PRIORITY_SITE || null },
   };
 }
+
+// ---------- things the owner scheduled ----------
+async function runSchedule() {
+  const due = (admin.schedule || []).filter((x) => x.at <= Date.now());
+  if (!due.length) return;
+  admin.schedule = admin.schedule.filter((x) => x.at > Date.now());
+  for (const x of due) {
+    if (x.kind === "announce") admin.announcement = { id: Date.now().toString(36) + x.id, text: x.text };
+    if (x.kind === "announce-clear") admin.announcement = null;
+    if (x.kind === "maintenance-on" && !PRIVATE) {
+      admin.maintenance = { on: true, text: x.text || admin.maintenance?.text || "" };
+      for (const set of live.values()) for (const sock of set) sock.destroy();
+    }
+    if (x.kind === "maintenance-off") admin.maintenance = { ...(admin.maintenance || {}), on: false };
+  }
+  await saveAdmin();
+}
+setInterval(() => { if (adminLoading) runSchedule().catch(() => {}); }, 20_000).unref();
 async function forward(req, res, url, base, label) {
   if (!base || !keyOk()) throw new Problem(409, `The ${label} isn't connected yet.`);
   const target = new URL(url.pathname, base);
@@ -444,6 +536,7 @@ async function adminApi(req, res, url, send) {
     for (const [id, set] of live) { if (set.size) online++; connections += set.size; pending += unsaved(id); }
     return send({
       site: PRIVATE ? "private" : PRIORITY ? "priority" : "friends", owner: PRIVATE ? OWNER : null, build: BUILD, startedAt,
+      origin: `${isHttps(req) ? "https" : "http"}://${String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim()}`,
       memory: process.memoryUsage().rss, online, connections, accounts: PRIORITY ? (await store.priorityIds()).size : await store.userCount(),
       maxAccounts: PRIVATE ? 1 : PRIORITY ? null : maxAccounts(), monthBytes: (await store.monthTotal()) + pending,
       db: await store.dbSize(), dbLimit: 1024 ** 3, friendsConnected: PRIVATE ? !!FRIENDS_SITE && keyOk() : null,
@@ -514,6 +607,16 @@ async function adminApi(req, res, url, send) {
       admin.blocked = [...new Set(b.blocked.slice(0, 500).map(cleanHost).filter(validHost))];
       applyBlocked();
     }
+    if ("dataCapGB" in b) admin.dataCapGB = Number(b.dataCapGB) > 0 && Number(b.dataCapGB) <= 1000 ? Math.round(Number(b.dataCapGB) * 10) / 10 : null;
+    if ("activityLog" in b && !PRIVATE) admin.activityLog = !!b.activityLog;
+    if (b.defaults && typeof b.defaults === "object") {
+      const d = b.defaults, pick = {};
+      if (typeof d.theme === "string" && /^[a-z]{2,20}$/.test(d.theme)) pick.theme = d.theme;
+      if (["center", "left"].includes(d.startLayout)) pick.startLayout = d.startLayout;
+      if (typeof d.engine === "string" && /^[a-z]{2,20}$/.test(d.engine)) pick.engine = d.engine;
+      for (const k of ["showWeather", "showNotes", "showQuick", "showChat", "showFeedback"]) if (typeof d[k] === "boolean") pick[k] = d[k];
+      admin.defaults = pick;
+    }
     if ("announcement" in b) admin.announcement = text(b.announcement?.text) ? { id: Date.now().toString(36), text: text(b.announcement.text) } : null;
     if (!PRIVATE && b.maintenance && typeof b.maintenance === "object") {
       admin.maintenance = { on: !!b.maintenance.on, text: text(b.maintenance.text) };
@@ -526,7 +629,8 @@ async function adminApi(req, res, url, send) {
     const letters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     const code = Array.from(crypto.randomBytes(8), (x) => letters[x % letters.length]).join("");
     const max = Math.max(0, Math.min(100, Math.round(Number(b.max)) || 0));
-    admin.invites = [...(admin.invites || []), { code, max, uses: 0, made: Date.now() }].slice(-100);
+    if (b.priority && ROOMY) throw new Problem(400, "Make priority invites on the friends' site.");
+    admin.invites = [...(admin.invites || []), { code, max, uses: 0, made: Date.now(), priority: !!b.priority }].slice(-100);
     await saveAdmin();
     return send({ code, settings: adminSettings() });
   }
@@ -541,6 +645,92 @@ async function adminApi(req, res, url, send) {
   if (route === "POST /feedback/read") { await store.markFeedback(Number(b.id), b.seen); return send({ ok: true }); }
   if (route === "POST /feedback/delete") { await store.deleteFeedback(Number(b.id)); return send({ ok: true }); }
   if (route === "POST /feedback/clear") { await store.clearReadFeedback(); return send({ ok: true }); }
+
+  // ----- people -----
+  if (route === "GET /users/activity") {
+    if (PRIVATE) throw new Problem(400, "Your own site doesn't keep an activity log.");
+    flushVisits();
+    await new Promise((r) => setTimeout(r, 150));
+    return send({ on: logOn(), rows: (await store.visitsFor(SITE_NAME, Number(url.searchParams.get("id")))).map((r) => ({ day: r.day, site: r.host, hits: r.hits, last: r.last_at })) });
+  }
+  if (route === "POST /users/cap") {
+    if (ROOMY) throw new Problem(400, "Data caps are for the friends' site.");
+    const id = Number(b.id), gb = Number(b.gb);
+    admin.dataCaps ||= {};
+    if (gb > 0 && gb <= 1000) admin.dataCaps[id] = Math.round(gb * 10) / 10; else delete admin.dataCaps[id];
+    await saveAdmin();
+    return send({ ok: true });
+  }
+  if (route === "POST /users/reset") {
+    const id = Number(b.id);
+    const target = Number.isSafeInteger(id) ? await store.userById(id) : null;
+    if (!target) throw new Problem(404, "That account doesn't exist anymore.");
+    if (PRIVATE && isOwner(target.username)) throw new Problem(400, "Change your own password in Settings instead.");
+    await store.changePassword(id, { salt: code(b.salt), proof: code(b.proof), lockedKey: code(b.lockedKey) });
+    await store.deleteSaves(id);
+    known.delete(id);
+    for (const sock of live.get(id) || []) sock.destroy();
+    chat?.kick(id);
+    return send({ ok: true });
+  }
+  // ----- the whole site -----
+  if (route === "POST /kickall") {
+    let n = 0;
+    for (const [id, set] of live) for (const sock of set) { flush(id, sock); sock.destroy(); n++; }
+    chat?.kickAll();
+    for (const ws of bridge.clients) ws.close(4000, "kicked");
+    if (b.signout) {
+      const owner = PRIVATE ? (await store.listUsers()).find((u) => isOwner(u.username))?.id ?? null : null;
+      await store.signEveryoneOut(owner);
+      known.clear();
+    }
+    return send({ ok: true, closed: n });
+  }
+  if (route === "POST /restart") {
+    send({ ok: true });
+    setTimeout(() => process.exit(1), 400); // Render starts it again by itself
+    return;
+  }
+  if (route === "GET /netspeed") { // how fast this site's own internet is
+    const t0 = Date.now();
+    let bytes = 0;
+    try {
+      const r = await fetch("https://speed.cloudflare.com/__down?bytes=10000000", { signal: AbortSignal.timeout(12000) });
+      for await (const chunk of r.body) bytes += chunk.length;
+    } catch {}
+    const secs = (Date.now() - t0) / 1000;
+    return send({ mbps: bytes ? Math.round((bytes * 8) / secs / 1e5) / 10 : null, bytes, secs });
+  }
+  if (route === "GET /usage") return send({ ...(await store.usageReport(SITE_NAME)), renderLimit: 5 * GB, site: SITE_NAME });
+  if (route === "GET /backup") {
+    const data = await store.backup();
+    return send({ lookoutBackup: 1, site: SITE_NAME, made: new Date().toISOString(), admin, ...data });
+  }
+  if (route === "POST /schedule") {
+    const at = Number(b.at);
+    if (!["announce", "announce-clear", "maintenance-on", "maintenance-off"].includes(b.kind)) throw new Problem(400, "Pick what should happen.");
+    if (!(at > Date.now() - 60_000 && at < Date.now() + 90 * 86400_000)) throw new Problem(400, "Pick a time in the next 90 days.");
+    if (b.kind === "announce" && !String(b.text || "").trim()) throw new Problem(400, "Type the announcement.");
+    admin.schedule = [...(admin.schedule || []), { id: crypto.randomBytes(4).toString("hex"), at, kind: b.kind, text: String(b.text || "").trim().slice(0, 300) }]
+      .sort((x, y) => x.at - y.at).slice(0, 30);
+    await saveAdmin();
+    return send({ settings: adminSettings() });
+  }
+  if (route === "POST /schedule/delete") {
+    admin.schedule = (admin.schedule || []).filter((x) => x.id !== String(b.id));
+    await saveAdmin();
+    return send({ settings: adminSettings() });
+  }
+  // ----- the chat (lives on the friends' site) -----
+  if (route === "GET /chat") {
+    if (!chat) throw new Problem(400, "The chat lives on the friends' site.");
+    return send(await chat.adminView());
+  }
+  if (route === "POST /chat") {
+    if (!chat) throw new Problem(400, "The chat lives on the friends' site.");
+    try { return send((await chat.adminAct(b)) || { ok: true }); }
+    catch (e) { throw new Problem(400, e.say || "That didn't work."); }
+  }
   throw new Problem(404, "Nothing here.");
 }
 
@@ -613,6 +803,7 @@ server.on("upgrade", async (req, socket, head) => {
   if (!me || maintenanceText()) return socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
   const set = live.get(me.id) || new Set();
   if (!ROOMY && set.size >= tunnelLimit(me.id)) return socket.end("HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n");
+  if (!ROOMY && (await overCap(me.id).catch(() => false))) return socket.end("HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n");
   set.add(socket);
   live.set(me.id, set);
   store.touchSeen(me.id).catch(() => {});
@@ -622,7 +813,7 @@ server.on("upgrade", async (req, socket, head) => {
     flush(me.id, socket);
     store.touchSeen(me.id).catch(() => {});
   });
-  wisp.routeRequest(req, socket, head);
+  wisp.routeRequest(req, socket, head, PRIVATE ? {} : { TCPSocket: socketFor(me.id) });
 });
 
 // The priority site signs people out soon after the owner takes their access away.
