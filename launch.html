@@ -27,7 +27,7 @@
     <h1>Lookout</h1>
     <p id="why">Loading your launcher…</p>
     <label>Your Lookout address
-      <input id="url" type="url" inputmode="url" placeholder="https://lookout-zqrt.onrender.com/" autocomplete="off" spellcheck="false">
+      <input id="url" type="url" inputmode="url" placeholder="https://lookoutprivate.onrender.com/" autocomplete="off" spellcheck="false">
     </label>
     <button id="save">Open launcher</button>
     <p style="margin-top:1rem"><a id="direct" href="#" target="_blank" rel="noopener">Open Lookout in a normal tab instead</a></p>
@@ -36,8 +36,8 @@
 <script>
   "use strict";
   // Change this if your Lookout address is different.
-  var DEFAULT_URL = "https://lookout-zqrt.onrender.com/";
-  var KEY = "lookout-launch-url";
+  var DEFAULT_URL = "https://lookoutprivate.onrender.com/";
+  var KEY = "lookout-launch-url-private";
   var $ = function (id) { return document.getElementById(id); };
   function base(u) { try { return new URL(u).origin + "/"; } catch (e) { return ""; } }
   function load() {
@@ -57,7 +57,7 @@
   }
   $("save").addEventListener("click", function () {
     var url = base($("url").value);
-    if (!url) { $("why").textContent = "Type a full web address, like https://lookout-zqrt.onrender.com/"; return; }
+    if (!url) { $("why").textContent = "Type a full web address, like https://lookoutprivate.onrender.com/"; return; }
     try { localStorage.setItem(KEY, url); } catch (e) {}
     $("fallback").classList.remove("show");
     $("direct").href = url;

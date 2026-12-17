@@ -7,6 +7,13 @@ const ICONS = {
   star: "M10 3l2.100 4.500 4.900.6-3.600 3.400.9 4.900L10 14l-4.300 2.400.9-4.900L3 8.100l4.900-.6z", moon: "M16 11.800A6.500 6.500 0 1 1 8.200 4a5.200 5.200 0 0 0 7.800 7.800z",
   split: "M3.500 4.500h13v11h-13zM10 4.500v11", full: "M4 8V4h4M12 4h4v4M16 12v4h-4M8 16H4v-4", clock: "M10 3.200a6.800 6.800 0 1 0 0 13.600 6.800 6.800 0 0 0 0-13.600M10 6.200V10l2.600 1.700",
   gear: "M4 6h7M15 6h1M4 14h1M9 14h7M13 4.200a1.800 1.800 0 1 0 0 3.600 1.800 1.800 0 0 0 0-3.600M7 12.200a1.800 1.800 0 1 0 0 3.600 1.800 1.800 0 0 0 0-3.600",
+  look: "M10 3l1.600 4.400L16 9l-4.400 1.600L10 15l-1.600-4.400L4 9l4.400-1.600zM15.500 13.500l.6 1.400 1.400.6-1.400.6-.6 1.400-.6-1.400-1.400-.6 1.400-.6z",
+  window: "M3.500 4.500h13v11h-13zM3.500 8h13M6 6.200h.01M8.200 6.200h.01",
+  globe: "M10 3.200a6.800 6.800 0 1 0 0 13.600 6.800 6.800 0 0 0 0-13.600M3.200 10h13.600M10 3.200c-2.300 2.200-2.300 11.400 0 13.600M10 3.200c2.300 2.200 2.300 11.400 0 13.600",
+  page: "M5.500 3.500h6l3 3v10h-9zM11.500 3.500v3h3M7.500 10h5M7.500 13h5",
+  keyboard: "M2.800 5.500h14.400v9H2.800zM6 8.500h.01M8.700 8.500h.01M11.300 8.500h.01M14 8.500h.01M6.500 11.500h7",
+  shield: "M10 3l6 2.200v4.300c0 3.600-2.500 6.100-6 7.500-3.500-1.400-6-3.900-6-7.500V5.200z",
+  person: "M10 3.800a3 3 0 1 0 0 6 3 3 0 0 0 0-6M4.500 16.500c.8-2.900 3-4.300 5.500-4.300s4.700 1.400 5.500 4.300",
   mask: "M3 8.5c2.5-1.8 4.5-1.8 7 0 2.5-1.8 4.5-1.8 7 0v3a3 3 0 0 1-3 3 3 3 0 0 1-2.8-2h-2.4A3 3 0 0 1 6 14.5a3 3 0 0 1-3-3z",
 };
 const icon = (name) => `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
@@ -222,6 +229,42 @@ async function pickCity() {
   box.showModal();
 }
 
+// ---------- feedback box (friends' site only) ----------
+const FB_HINTS = { "Site not working": "Which site, and what happens when you open it?", Idea: "What would you like Lookout to do?", Problem: "What went wrong, and what were you doing?", Other: "Anything you want to tell the owner" };
+let fbKind = "Site not working";
+function drawFeedbackBox() {
+  $("fbbox").hidden = !(Cloud.me?.feedback && set.showFeedback);
+}
+for (const b of document.querySelectorAll("#fbbox [data-kind]")) {
+  b.onclick = () => {
+    fbKind = b.dataset.kind;
+    for (const x of document.querySelectorAll("#fbbox [data-kind]")) x.setAttribute("aria-checked", x === b);
+    $("fbtext").placeholder = FB_HINTS[fbKind];
+    $("fbtext").focus();
+  };
+}
+$("fbtext").addEventListener("input", () => {
+  $("fbcount").textContent = `${$("fbtext").value.length} / 1975`;
+  $("fbproblem").textContent = "";
+});
+$("fbform").onsubmit = async (e) => {
+  e.preventDefault();
+  const text = $("fbtext").value.trim();
+  if (text.length < 2) { $("fbproblem").textContent = "Type a message first."; $("fbtext").focus(); return; }
+  $("fbsend").disabled = true;
+  $("fbsend").textContent = "Sending";
+  try {
+    await Vault.json("feedback", { text: `[${fbKind}] ${text}` });
+    $("fbtext").value = "";
+    $("fbcount").textContent = "0 / 1975";
+    $("fbform").hidden = true;
+    $("fbdone").hidden = false;
+  } catch (err) { $("fbproblem").textContent = err.message; }
+  finally { $("fbsend").disabled = false; $("fbsend").textContent = "Send to owner"; }
+};
+$("fbagain").onclick = () => { $("fbdone").hidden = true; $("fbform").hidden = false; $("fbtext").focus(); };
+$("fbhide").onclick = () => { set.showFeedback = false; drawFeedbackBox(); toast("Hidden. Bring it back in Settings, under Start page."); };
+
 // ---------- notes ----------
 $("notepad").addEventListener("input", () => { profile.notes = $("notepad").value; Cloud.touch("profile", 2000); });
 
@@ -233,5 +276,6 @@ function drawHome() {
   if (document.activeElement !== $("notepad")) $("notepad").value = profile.notes;
   drawClock();
   drawTiles();
+  drawFeedbackBox();
   loadWeather();
 }

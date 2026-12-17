@@ -273,7 +273,12 @@ async function checkNotice() {
     if (n.rev !== noticeRev) { // only fetch the blocked-sites list again after a change
       noticeRev = n.rev;
       const me = await Vault.json("me");
-      if (Cloud.me) Cloud.me.blocked = me.blocked || [];
+      if (Cloud.me) {
+        Cloud.me.blocked = me.blocked || [];
+        Cloud.me.admin = !!me.admin;
+        Cloud.me.feedback = !!me.feedback;
+        drawFeedbackBox();
+      }
     }
   } catch {}
 }
@@ -579,6 +584,34 @@ function openInBlank(path = "/", guardCurrent = false) {
   toast("Opened in a blank tab");
 }
 function openCloak() { openInBlank("/", true); }
+// A quick list of every keyboard shortcut. Alt+/ opens it.
+function openShortcuts() {
+  const box = $("ask");
+  const list = document.createElement("dl");
+  list.className = "keylist";
+  const rows = [...Object.keys(ACTIONS).map((a) => [ACTIONS[a][0], keyFor(a)]), ["Jump to tab 1 to 8", "Alt+1–8"], ["Jump to the last tab", "Alt+9"]];
+  for (const [name, key] of rows) {
+    if (!key) continue;
+    const dt = Object.assign(document.createElement("dt"), { textContent: name });
+    const dd = document.createElement("dd");
+    for (const part of key.split("+")) dd.append(Object.assign(document.createElement("kbd"), { textContent: part.replace("Arrow", "") }));
+    list.append(dt, dd);
+  }
+  const shut = Object.assign(document.createElement("button"), { type: "button", className: "plain", textContent: "Change shortcuts" });
+  shut.onclick = () => { box.close(); openSettings("Keyboard"); };
+  const ok = Object.assign(document.createElement("button"), { type: "button", className: "main", textContent: "Done" });
+  ok.onclick = () => box.close();
+  const row = Object.assign(document.createElement("div"), { className: "row" });
+  row.append(shut, ok);
+  const head = Object.assign(document.createElement("h2"), { textContent: "Keyboard shortcuts" });
+  const note = Object.assign(document.createElement("p"), { className: "hint", textContent: set.keysOn ? "These work anywhere in Lookout, even inside a web page." : "Shortcuts are off. Turn them on in Settings, under Keyboard." });
+  box.replaceChildren(head, note, list, row);
+  box.onclose = null;
+  box.classList.add("keys");
+  box.addEventListener("close", () => box.classList.remove("keys"), { once: true });
+  box.showModal();
+  ok.focus();
+}
 const actions = {
   newTab: () => newTab(), closeTab: () => closeTab(current),
   reopen: () => { const t = closed.pop(); t ? newTab(t.url, { title: t.title }) : toast("No closed tabs to bring back"); },
@@ -601,11 +634,19 @@ const actions = {
     draw();
     toast(had ? "Removed from your start page" : "Added to your start page");
   },
-  history: () => openHistory(), settings: () => openSettings(), cloak: () => openCloak(),
+  history: () => openHistory(), settings: () => openSettings(), cloak: () => openCloak(), help: () => openShortcuts(),
   full: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()),
 };
 for (const b of document.querySelectorAll("[data-icon]")) b.innerHTML = icon(b.dataset.icon);
 for (const b of document.querySelectorAll("[data-do]")) b.onclick = () => actions[b.dataset.do]();
+// Right-click the new-tab button to bring back a recently closed tab.
+document.querySelector("#tabbar [data-do=newTab]").oncontextmenu = (e) => {
+  e.preventDefault();
+  const recent = closed.slice(-8).reverse();
+  showMenu(e, recent.length
+    ? recent.map((t) => [t.title || hostOf(t.url), () => { closed.splice(closed.lastIndexOf(t), 1); newTab(t.url, { title: t.title }); }])
+    : [["No closed tabs yet", () => {}, true]]);
+};
 
 function keyName(e) {
   const k = { BracketLeft: "[", BracketRight: "]", Equal: "=", Minus: "-", Comma: ",", Period: ".", Slash: "/", Semicolon: ";", Quote: "'", Backquote: "`", Backslash: "\\", Space: "Space" }[e.code]

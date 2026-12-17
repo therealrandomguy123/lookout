@@ -50,6 +50,23 @@
         <button class="main">Go</button>
       </form>
       <ul id="tiles" aria-label="Your sites"></ul>
+      <section id="fbbox" class="glass" hidden aria-labelledby="fbtitle">
+        <div class="fbtop">
+          <div><h2 id="fbtitle">Tell the owner</h2><p>Site not working, or got an idea? Send it here. It goes straight to the person who runs this Lookout.</p></div>
+          <button type="button" id="fbhide" class="icon" data-icon="cross" aria-label="Hide this box" title="Hide this box"></button>
+        </div>
+        <form id="fbform">
+          <div class="fbkinds" role="radiogroup" aria-label="What is it about">
+            <button type="button" role="radio" aria-checked="true" data-kind="Site not working">Site not working</button>
+            <button type="button" role="radio" aria-checked="false" data-kind="Idea">Idea</button>
+            <button type="button" role="radio" aria-checked="false" data-kind="Problem">Problem</button>
+            <button type="button" role="radio" aria-checked="false" data-kind="Other">Other</button>
+          </div>
+          <textarea id="fbtext" rows="3" maxlength="1975" aria-label="Your message" placeholder="Which site, and what happens when you open it?"></textarea>
+          <div class="fbfoot"><span id="fbcount" aria-hidden="true">0 / 1975</span><p id="fbproblem" class="problem" role="alert"></p><button class="main" id="fbsend">Send to owner</button></div>
+        </form>
+        <div id="fbdone" hidden role="status"><span class="tick" aria-hidden="true"></span><div><b>Sent. Thanks!</b><p>The owner reads these in their admin panel.</p></div><button type="button" class="plain" id="fbagain">Send another</button></div>
+      </section>
       <p id="notice" role="status"></p>
     </div>
     <aside id="cards">

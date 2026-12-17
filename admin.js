@@ -241,9 +241,12 @@ function drawFeedback(list) {
     read.onclick = () => act(() => call("feedback/read", { id: f.id, seen: !f.seen }));
     const del = el("button", { className: "plain danger", type: "button", textContent: "Delete" });
     del.onclick = () => act(() => call("feedback/delete", { id: f.id }), "Deleted");
+    // Messages from the start-page box start with the kind, like "[Idea] ...".
+    const m = /^\[(Site not working|Idea|Problem|Other)\] ([\s\S]*)$/.exec(f.text);
+    const kind = m ? el("span", { className: "tag kind-" + m[1].split(" ")[0].toLowerCase(), textContent: m[1] }) : null;
     return el("div", { className: "fb" + (f.seen ? " seen" : "") },
-      el("div", { className: "fbhead" }, el("b", { textContent: f.username }), el("span", { textContent: ago(f.created) })),
-      el("p", { className: "fbtext", textContent: f.text }),
+      el("div", { className: "fbhead" }, el("b", { textContent: f.username || "Deleted account" }), kind || "", el("span", { textContent: ago(f.created) })),
+      el("p", { className: "fbtext", textContent: m ? m[2] : f.text }),
       el("div", { className: "row" }, read, del));
   });
   const clear = el("button", { className: "plain", type: "button", textContent: "Delete all read" });

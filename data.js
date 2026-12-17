@@ -21,7 +21,7 @@ const DEFAULTS = {
   clear: 60, blur: 22, corners: 18, size: 100, compact: false, tabSide: "top", tabIcons: true,
   showHome: true, showStar: true, showSplit: true, showDark: true, showZoom: false, showFull: true, showHistory: true, showCloak: true,
   layout: "left", showClock: true, clock24: false, seconds: false, showDate: true, showGreeting: true, name: "", showSearch: true,
-  showTiles: true, tileSize: "m", tileLabels: true, showWeather: true, city: null, unit: "f", showNotes: true,
+  showTiles: true, tileSize: "m", tileLabels: true, showWeather: true, city: null, unit: "f", showNotes: true, showFeedback: true,
   startup: "restore", homePage: "", engine: "ddg", customEngine: "", newTabNext: false, linksBehind: false, confirmClose: true, suggest: true,
   zoom: 100, siteZoom: true, dark: false, blockAds: true, blockPopups: true, realPopups: true, transport: "epoxy",
   keepHistory: true, historyDays: 90, saveSites: true, wipeOnSignOut: true, keysOn: true,
@@ -31,7 +31,7 @@ const ACTIONS = {
   nextTab: ["Next tab", "Alt+]"], prevTab: ["Previous tab", "Alt+["], address: ["Go to the address bar", "Alt+L"],
   back: ["Back", "Alt+ArrowLeft"], forward: ["Forward", "Alt+ArrowRight"], reload: ["Reload", "Alt+R"], home: ["Start page", "Alt+Home"],
   split: ["Split screen", "Alt+S"], cloak: ["Open in a blank tab", "Alt+K"], zoomIn: ["Zoom in", "Alt+="], zoomOut: ["Zoom out", "Alt+-"], zoomReset: ["Normal zoom", "Alt+0"],
-  dark: ["Dark pages on or off", "Alt+N"], star: ["Add to start page", "Alt+B"], history: ["History", "Alt+H"], settings: ["Settings", "Alt+,"], full: ["Full screen", "Alt+Enter"],
+  dark: ["Dark pages on or off", "Alt+N"], star: ["Add to start page", "Alt+B"], history: ["History", "Alt+H"], settings: ["Settings", "Alt+,"], full: ["Full screen", "Alt+Enter"], help: ["Keyboard shortcuts", "Alt+/"],
 };
 const uid = () => Math.random().toString(36).slice(2, 10);
 const freshProfile = () => ({

@@ -37,6 +37,7 @@ const SECTIONS = [
     toggle("showSearch", "Search box"), toggle("showTiles", "Your sites"), choice("tileSize", "Site size", [["s", "Small"], ["m", "Medium"], ["l", "Large"]]), toggle("tileLabels", "Site names"),
     toggle("showWeather", "Weather", "Weather data by Open-Meteo.com, CC BY 4.0."), { type: "button", label: "Weather city", name: () => (set.city ? `${set.city.name}, change` : "Pick a city"), run: () => pickCity() },
     choice("unit", "Temperature", [["f", "Fahrenheit"], ["c", "Celsius"]]), toggle("showNotes", "Notes"),
+    { ...toggle("showFeedback", "Feedback box", "A box for sending ideas and broken sites to the owner."), show: () => !!Cloud.me?.feedback },
   ]],
   ["Browsing", [
     choice("startup", "When Lookout opens", [["restore", "Bring my tabs back"], ["fresh", "Start page"], ["page", "One set page"]]),
@@ -54,7 +55,7 @@ const SECTIONS = [
     choice("transport", "Connection engine", [["epoxy", "Epoxy (faster)"], ["libcurl", "libcurl (fallback)"]], "If a site keeps loading forever or disconnecting, try the other one."),
     toggle("realPopups", "Sign-in windows open as real pop-ups", "Needed for buttons like \u201cSign in with Google\u201d."),
   ]],
-  ["Keyboard", [toggle("keysOn", "Use keyboard shortcuts", "Alt+1 to Alt+9 also jump to a tab."), { type: "keys" }]],
+  ["Keyboard", [toggle("keysOn", "Use keyboard shortcuts", "Alt+1 to Alt+9 also jump to a tab. Alt+/ shows every shortcut."), { type: "keys" }]],
   ["Privacy", [
     toggle("keepHistory", "Keep history"), choice("historyDays", "Delete history after", [[7, "1 week"], [30, "1 month"], [90, "3 months"], [365, "1 year"]]),
     button("History", "Clear history", async () => {
@@ -106,6 +107,7 @@ const SECTIONS = [
   ]],
 ];
 
+const SECTION_ICONS = { Look: "look", "Tabs and toolbar": "window", "Start page": "home", Browsing: "globe", "Web pages": "page", Keyboard: "keyboard", Privacy: "shield", Account: "person" };
 async function sendFeedback() {
   const box = $("ask");
   const area = el("textarea", { rows: 5, maxLength: 2000, placeholder: "A site that doesn't work, an idea, anything..." });
@@ -320,7 +322,8 @@ function openSettings(to) {
 function refreshSettings() {
   if (!$("items")) return;
   $("sections").replaceChildren(...SECTIONS.map(([name]) => {
-    const b = el("button", { textContent: name, className: !query && name === section ? "on" : "" });
+    const b = el("button", { innerHTML: icon(SECTION_ICONS[name] || "gear"), className: !query && name === section ? "on" : "" });
+    b.append(name);
     b.onclick = () => { section = name; query = ""; $("findsetting").value = ""; refreshSettings(); $("items").scrollTop = 0; };
     return b;
   }));

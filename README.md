@@ -64,6 +64,13 @@ To let it control your friends' site too, set these in Render:
 
 The panel never shows which websites people visit, and it can't read anyone's saves.
 
+People on the friends' site can send you feedback from the "Tell the owner" box on the start page (or Settings → Account → Send feedback). They pick what it's about (site not working, idea, problem, other), and it shows up in the panel under the Friends' site tab with that label. Anyone who doesn't want the box can close it; Settings → Start page → Feedback box brings it back.
+
+## Handy extras
+
+- Press Alt+/ to see every keyboard shortcut.
+- Right-click the + (new tab) button to bring back a tab you closed.
+
 ## A backup launcher
 
 `launch.html` (and `launch-public.html` for your friends) is a file you can keep on your computer and open by double-clicking, as another way in if the normal link ever gives you trouble. Open the file in `launch.html` with a text editor and change the address near the top to your own `.onrender.com` address, then double-click it. It loads your launcher and opens Lookout in a blank tab.
