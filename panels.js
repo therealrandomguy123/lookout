@@ -44,6 +44,7 @@ const SECTIONS = [
     choice("engine", "Search with", Object.entries(ENGINES).map(([k, v]) => [k, v.name]), "Google often asks visitors coming through a server to prove they are human."),
     words("customEngine", "My own search address", "Put %s where the search words go.", "https://example.com/search?q=%s"),
     toggle("suggest", "Suggest sites while I type", "Uses only your history and your sites."),
+    toggle("confirmClose", "Ask before closing Lookout", "An extra step so you do not close it by accident."),
     toggle("newTabNext", "Open new tabs next to the current one"), toggle("linksBehind", "Open new-tab links in the background"),
   ]],
   ["Web pages", [
@@ -102,11 +103,13 @@ const SECTIONS = [
 ];
 
 function stopSaving() {
+  Cloud.leaving = true;
   for (const t of tabs) dropFrame(t);
   for (const k of Object.keys(Cloud.timers)) clearTimeout(Cloud.timers[k]);
   Cloud.touch = Cloud.send = Cloud.checkSites = async () => {};
 }
 async function signOut(route) {
+  Cloud.leaving = true;
   await Cloud.saveNow();
   if (Cloud.status !== "Saved" && !(await ask({ title: "Sign out without saving?", text: "The last changes could not be saved to your account.", yes: "Sign out", danger: true }))) return;
   const wipe = set.wipeOnSignOut;
@@ -131,6 +134,7 @@ async function clearSites() {
   if (Cloud.jar) while (Cloud.busy.sites) await new Promise((r) => setTimeout(r, 100));
   if (Cloud.jar) await Cloud.send("sites");
   await Cloud.saveNow();
+  Cloud.leaving = true;
   location.reload();
 }
 function pickFile(accept) {

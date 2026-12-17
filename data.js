@@ -22,7 +22,7 @@ const DEFAULTS = {
   showHome: true, showStar: true, showSplit: true, showDark: true, showZoom: false, showFull: true, showHistory: true, showCloak: true,
   layout: "left", showClock: true, clock24: false, seconds: false, showDate: true, showGreeting: true, name: "", showSearch: true,
   showTiles: true, tileSize: "m", tileLabels: true, showWeather: true, city: null, unit: "f", showNotes: true,
-  startup: "restore", homePage: "", engine: "ddg", customEngine: "", newTabNext: false, linksBehind: false, suggest: true,
+  startup: "restore", homePage: "", engine: "ddg", customEngine: "", newTabNext: false, linksBehind: false, confirmClose: true, suggest: true,
   zoom: 100, siteZoom: true, dark: false, blockAds: true, blockPopups: true,
   keepHistory: true, historyDays: 90, saveSites: true, wipeOnSignOut: true, keysOn: true,
 };
@@ -50,7 +50,7 @@ const set = new Proxy({}, {
 const keyFor = (action) => profile.keys[action] ?? ACTIONS[action][1];
 
 const Cloud = {
-  me: null, key: null, versions: {}, status: "Starting", savedAt: 0,
+  me: null, key: null, versions: {}, status: "Starting", savedAt: 0, leaving: false,
   timers: {}, busy: {}, onchange: () => {}, jar: null, siteHash: "",
 
   async open() {
@@ -126,7 +126,7 @@ const Cloud = {
       this.savedAt = Date.now();
       this.say("Saved");
     } catch (e) {
-      if (e.status === 401) return location.reload();
+      if (e.status === 401) { this.leaving = true; return location.reload(); }
       this.say(e.status === 413 ? "Too big to save" : "Not saved yet, trying again");
       if (e.status !== 413) this.touch(kind, 15_000);
     } finally {

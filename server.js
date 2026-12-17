@@ -161,7 +161,7 @@ async function api(req, res, url) {
     const username = String(b.username || "").trim();
     if (username.length < 2 || username.length > 30) throw new Problem(400, "Pick a username between 2 and 30 characters.");
     const made = await store.createUser({ username, salt: code(b.salt), proof: code(b.proof), lockedKey: code(b.lockedKey) });
-    if (made.closed) throw new Problem(403, "This site already has its owner, so sign-up is closed.");
+    if (made.closed) throw new Problem(403, "Sign-up is closed on this site.");
     if (made.taken) throw new Problem(409, "That username is taken.");
     startSession(req, res, made);
     return send({ id: made.id });

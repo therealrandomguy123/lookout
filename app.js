@@ -508,6 +508,15 @@ function onKey(e) {
 }
 addEventListener("keydown", onKey, true);
 
+// A confirm step so the site isn't closed by accident.
+addEventListener("beforeunload", (e) => {
+  if (Cloud.leaving || !set.confirmClose) return;
+  if (tabs.some((t) => t.url) || (Cloud.key && Cloud.status !== "Saved")) {
+    e.preventDefault();
+    e.returnValue = "";
+  }
+});
+
 // ---------- address bar suggestions ----------
 function attachSuggest(input, go) {
   const list = $("suggest");
@@ -601,6 +610,7 @@ Sky.start($("sky"), { spot: [0.72, 0.38] });
     await Cloud.open();
   } catch (e) {
     if (e.status === 401) {
+      Cloud.leaving = true;
       await Vault.json("logout", {}).catch(() => {});
       return location.reload();
     }

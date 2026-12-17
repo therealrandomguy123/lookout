@@ -38,9 +38,13 @@ If you ran the first version, you can delete the old `PASSWORD` variable. It is 
 - Some sites block visitors who come through a server.
 - Pages run inside this site, so it is less secure than a normal browser. Do not use it for banking, email or anything important.
 
-## Optional
+## Sign-ups
 
-To let more people sign up, add an environment variable named `ALLOW_SIGNUPS` with the value `true`.
+Anyone who opens your site can make an account. To lock it to just yourself, add an environment variable in Render named `LOCK_SIGNUPS` with the value `true` — then only the first (your) account can be made.
+
+## A backup launcher
+
+`launch.html` is a file you can keep on your computer and open by double-clicking, as another way in if the normal link ever gives you trouble. Open the file in `launch.html` with a text editor and change the address near the top to your own `.onrender.com` address, then double-click it. It loads your launcher and opens Lookout in a blank tab.
 
 ## Run it on your own computer
 

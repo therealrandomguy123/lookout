@@ -6,7 +6,7 @@ let signingUp = false;
 function show(up) {
   signingUp = up;
   $("intro").textContent = up
-    ? "Make your account. The first one owns this site, then sign-up closes."
+    ? "Make an account to save your settings, tabs and sites."
     : "Sign in to get your tabs, settings and sites back.";
   $("againrow").hidden = !up;
   $("again").required = up;
@@ -50,7 +50,7 @@ $("door").onsubmit = async (e) => {
       $("intro").textContent = "One step left: this site needs a database to save your account. In your host's settings, add an environment variable named DATABASE_URL. The README file shows how to get one for free.";
       return;
     }
-    show(signupOpen);
+    show(false);
     $("swap").hidden = !signupOpen;
   } catch (err) {
     $("intro").textContent = err.message;

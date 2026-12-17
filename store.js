@@ -54,17 +54,19 @@ async function checkAuth(stored, proof) {
 }
 
 export async function signupOpen() {
-  if (process.env.ALLOW_SIGNUPS === "true") return true;
-  return (await q("select 1 from users limit 1")).rowCount === 0;
+  if (process.env.LOCK_SIGNUPS === "true") {
+    return (await q("select 1 from users limit 1")).rowCount === 0;
+  }
+  return true; // open to anyone
 }
-// The first account owns the site. After that, sign-up is closed.
+// Open sign-up by default; set LOCK_SIGNUPS=true to allow only the first account.
 export async function createUser({ username, salt, proof, lockedKey }) {
   const auth = await makeAuth(proof);
   const db = await pool.connect();
   try {
     await db.query("begin");
     await db.query("lock table users in exclusive mode");
-    if (process.env.ALLOW_SIGNUPS !== "true" && (await db.query("select 1 from users limit 1")).rowCount) {
+    if (process.env.LOCK_SIGNUPS === "true" && (await db.query("select 1 from users limit 1")).rowCount) {
       await db.query("rollback");
       return { closed: true };
     }
