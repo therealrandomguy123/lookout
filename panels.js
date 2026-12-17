@@ -69,6 +69,7 @@ const SECTIONS = [
   ["Account", [
     { type: "account" },
     { type: "button", label: "Admin", name: "Open admin panel", run: () => openInBlank("/admin"), show: () => !!Cloud.me?.admin, help: "Manage your site and your friends' site." },
+    { type: "button", label: "Send feedback", name: "Send feedback", run: () => sendFeedback(), show: () => !!Cloud.me?.feedback, help: "Send a site that doesn't work, an idea, or a problem to the owner." },
     toggle("saveSites", "Save my signed-in sites", "Keeps website sign-ins in your account, locked with your password."),
     button("Save", "Save now", async () => { await Cloud.saveNow(); refreshSettings(); }),
     button("Backup file", "Download backup", () => {
@@ -105,6 +106,27 @@ const SECTIONS = [
   ]],
 ];
 
+async function sendFeedback() {
+  const box = $("ask");
+  const area = el("textarea", { rows: 5, maxLength: 2000, placeholder: "A site that doesn't work, an idea, anything..." });
+  area.setAttribute("aria-label", "Your feedback");
+  const problem = el("p", { className: "problem" });
+  const no = el("button", { type: "button", className: "plain", textContent: "Cancel" });
+  const ok = el("button", { className: "main", textContent: "Send" });
+  const form = el("form", {}, el("h2", { textContent: "Send feedback" }), el("p", { className: "hint", textContent: "Goes straight to the owner of this Lookout." }), area, problem, el("div", { className: "row" }, no, ok));
+  box.replaceChildren(form);
+  box.showModal();
+  no.onclick = () => box.close();
+  area.focus();
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const text = area.value.trim();
+    if (text.length < 2) { problem.textContent = "Type a message first."; return; }
+    ok.disabled = true;
+    try { await Vault.json("feedback", { text }); box.close(); toast("Thanks! Sent to the owner."); }
+    catch (err) { problem.textContent = err.message; ok.disabled = false; }
+  };
+}
 function stopSaving() {
   Cloud.leaving = true;
   for (const t of tabs) dropFrame(t);

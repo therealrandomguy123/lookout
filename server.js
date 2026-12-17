@@ -304,7 +304,7 @@ async function api(req, res, url) {
   const me = await whoIs(req);
   if (!me) throw new Problem(401, "Sign in first.");
   if (route === "GET /api/me") {
-    return send({ id: me.id, username: me.username, versions: await store.versions(me.id), blocked: (admin.blocked || []).filter(validHost), admin: PRIVATE && isOwner(me.username) });
+    return send({ id: me.id, username: me.username, versions: await store.versions(me.id), blocked: (admin.blocked || []).filter(validHost), admin: PRIVATE && isOwner(me.username), feedback: !PRIVATE });
   }
   if (route === "POST /api/signout-all") {
     await store.endSessions(me.id);
@@ -329,6 +329,15 @@ async function api(req, res, url) {
     return send({});
   }
 
+  if (route === "POST /api/feedback") {
+    if (PRIVATE) throw new Problem(404, "Nothing here.");
+    const text = String((await readJson(req)).text || "").replace(/\s+$/g, "").trim();
+    if (text.length < 2) throw new Problem(400, "Type a message first.");
+    if (text.length > 2000) throw new Problem(400, "That message is too long.");
+    if ((await store.feedbackToday(me.id)) >= 20) throw new Problem(429, "You've sent a lot today. Try again tomorrow.");
+    await store.addFeedback(me.id, me.username, text);
+    return send({ ok: true });
+  }
   const kind = /^\/api\/save\/(\w+)$/.exec(url.pathname)?.[1];
   if (kind && LIMITS[kind]) {
     if (req.method === "GET") {
@@ -405,6 +414,7 @@ async function adminApi(req, res, url, send) {
       memory: process.memoryUsage().rss, online, connections, accounts: await store.userCount(),
       maxAccounts: PRIVATE ? 1 : maxAccounts(), monthBytes: (await store.monthTotal()) + pending,
       db: await store.dbSize(), dbLimit: 1024 ** 3, friendsConnected: PRIVATE ? !!FRIENDS_SITE && ADMIN_KEY.length >= 16 : null,
+      feedback: PRIVATE ? 0 : await store.unreadFeedback(),
       settings: adminSettings(),
     });
   }
@@ -479,6 +489,12 @@ async function adminApi(req, res, url, send) {
     await saveAdmin();
     return send({ settings: adminSettings() });
   }
+  if (route === "GET /feedback") {
+    return send((await store.listFeedback()).map((f) => ({ id: f.id, username: f.username, text: f.text, created: f.created_at, seen: f.seen })));
+  }
+  if (route === "POST /feedback/read") { await store.markFeedback(Number(b.id), b.seen); return send({ ok: true }); }
+  if (route === "POST /feedback/delete") { await store.deleteFeedback(Number(b.id)); return send({ ok: true }); }
+  if (route === "POST /feedback/clear") { await store.clearReadFeedback(); return send({ ok: true }); }
   throw new Problem(404, "Nothing here.");
 }
 

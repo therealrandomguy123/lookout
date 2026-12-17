@@ -36,6 +36,10 @@ export function ready() {
     await q(`create table if not exists usage (
       user_id int not null references users(id) on delete cascade, month text not null,
       bytes bigint not null default 0, primary key (user_id, month))`);
+    await q(`create table if not exists feedback (
+      id serial primary key, user_id int references users(id) on delete set null,
+      username text not null, text text not null, created_at timestamptz not null default now(),
+      seen boolean not null default false)`);
     await q(`insert into meta values ('secret', $1) on conflict do nothing`, [crypto.randomBytes(32).toString("base64url")]);
     secret = Buffer.from((await q(`select value from meta where name = 'secret'`)).rows[0].value, "base64url");
   })().catch((e) => {
@@ -143,3 +147,16 @@ export async function listUsers() {
 }
 export const monthTotal = async () => Number((await q("select coalesce(sum(bytes), 0)::bigint as n from usage where month = $1", [month()])).rows[0].n);
 export const dbSize = async () => Number((await q("select pg_database_size(current_database())::bigint as n")).rows[0].n);
+
+// ---------- feedback ----------
+export const addFeedback = (userId, username, text) =>
+  q("insert into feedback (user_id, username, text) values ($1, $2, $3)", [userId, username, text]);
+export const feedbackToday = async (userId) =>
+  Number((await q("select count(*)::int as n from feedback where user_id = $1 and created_at > now() - interval '1 day'", [userId])).rows[0].n);
+export const listFeedback = async () =>
+  (await q("select id, username, text, created_at, seen from feedback order by seen asc, created_at desc limit 500")).rows;
+export const unreadFeedback = async () =>
+  Number((await q("select count(*)::int as n from feedback where not seen")).rows[0].n);
+export const markFeedback = (id, seen) => q("update feedback set seen = $2 where id = $1", [id, !!seen]);
+export const deleteFeedback = (id) => q("delete from feedback where id = $1", [id]);
+export const clearReadFeedback = () => q("delete from feedback where seen");

@@ -105,6 +105,7 @@ function drawOverview(o) {
       stat("Data this month", bytes(o.monthBytes), el("small", { textContent: "Through this site's server" })),
       stat("Database", `${bytes(o.db)} of 1 GB`, meter(o.db, o.dbLimit)),
       stat("Server memory", `${bytes(o.memory)} of 512 MB`, meter(o.memory, 512 * 1024 ** 2)),
+      o.site === "friends" ? stat("New feedback", String(o.feedback || 0)) : null,
       Object.assign(stat("Version", o.build), { className: "stat small" })));
 }
 
@@ -234,15 +235,32 @@ function drawMaintenance(o) {
     area, el("div", { className: "row" }, go));
 }
 
+function drawFeedback(list) {
+  const items = list.map((f) => {
+    const read = el("button", { className: "plain", type: "button", textContent: f.seen ? "Mark unread" : "Mark read" });
+    read.onclick = () => act(() => call("feedback/read", { id: f.id, seen: !f.seen }));
+    const del = el("button", { className: "plain danger", type: "button", textContent: "Delete" });
+    del.onclick = () => act(() => call("feedback/delete", { id: f.id }), "Deleted");
+    return el("div", { className: "fb" + (f.seen ? " seen" : "") },
+      el("div", { className: "fbhead" }, el("b", { textContent: f.username }), el("span", { textContent: ago(f.created) })),
+      el("p", { className: "fbtext", textContent: f.text }),
+      el("div", { className: "row" }, read, del));
+  });
+  const clear = el("button", { className: "plain", type: "button", textContent: "Delete all read" });
+  clear.onclick = () => act(() => call("feedback/clear", {}), "Cleared read feedback");
+  return section("Feedback", "Messages from people using this site. Unread first.",
+    list.length ? el("div", { className: "fblist" }, ...items) : el("p", { className: "hint", textContent: "No feedback yet." }),
+    list.length ? el("div", { className: "row" }, clear) : null);
+}
 let last = null;
 async function load() {
   $("refresh").disabled = true;
   $("updated").textContent = site === "friends" ? "Checking your friends' site" : "";
   try {
-    const [o, users] = await Promise.all([call("overview"), call("users")]);
+    const [o, users, feedback] = await Promise.all([call("overview"), call("users"), site === "friends" ? call("feedback").catch(() => []) : Promise.resolve([])]);
     last = o;
     const parts = [drawOverview(o), drawUsers(o, users)];
-    if (o.site === "friends") parts.push(drawSignups(o), drawLimits(o));
+    if (o.site === "friends") parts.push(drawFeedback(feedback), drawSignups(o), drawLimits(o));
     parts.push(drawBlocked(o), drawAnnouncement(o));
     if (o.site === "friends") parts.push(drawMaintenance(o));
     if (o.site === "private" && !o.friendsConnected) parts.push(section("Friends' site not connected", "Open the Friends' site tab to see how to connect it."));
