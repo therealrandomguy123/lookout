@@ -32,11 +32,41 @@ const PRIVATE = OWNER.length > 0;
 const isOwner = (name) => !PRIVATE || store.nameKey(name) === store.nameKey(OWNER);
 const MAX_ACCOUNTS = Number(process.env.MAX_ACCOUNTS) || 50;
 const TUNNELS_PER_PERSON = Number(process.env.TUNNELS_PER_PERSON) || 6;
-const signupRules = () => PRIVATE ? { owner: OWNER } : process.env.LOCK_SIGNUPS === "true" ? { lock: true } : { max: MAX_ACCOUNTS };
+
+// ---------- admin settings ----------
+// Saved in this site's database and changed from the admin panel. They override the
+// environment-variable defaults above. ADMIN_KEY lets your private site send commands here.
+const ADMIN_KEY = (process.env.ADMIN_KEY || "").trim();
+const FRIENDS_SITE = (() => {
+  try { const u = new URL(process.env.FRIENDS_SITE || ""); return /^https?:$/.test(u.protocol) ? u.origin : ""; } catch { return ""; }
+})();
+const startedAt = Date.now();
+let admin = {};
+let adminLoading = null;
+async function ready() {
+  await store.ready();
+  adminLoading ??= store.getAdmin().then((a) => { admin = a || {}; applyBlocked(); }, (e) => { adminLoading = null; throw e; });
+  await adminLoading;
+}
+const saveAdmin = () => store.setAdmin(admin);
+const maxAccounts = () => admin.maxAccounts || MAX_ACCOUNTS;
+const signupMode = () => admin.signups || (process.env.LOCK_SIGNUPS === "true" ? "lock" : "open");
+const tunnelLimit = (id) => admin.userLimits?.[id] || admin.tunnelsPerPerson || TUNNELS_PER_PERSON;
+const isBanned = (name) => (admin.banned || []).includes(store.nameKey(name));
+const maintenanceText = () => (!PRIVATE && admin.maintenance?.on) ? (admin.maintenance.text || "Lookout is down for maintenance. Check back soon.") : "";
+const cleanHost = (h) => String(h).trim().toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/[/:?#].*$/, "").replace(/^(\*\.|www\.)/, "");
+const validHost = (h) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(h);
+function applyBlocked() {
+  const list = (admin.blocked || []).filter(validHost);
+  wisp.options.hostname_blacklist = [/:/, ...list.map((h) => new RegExp(`(^|\\.)${h.replace(/\./g, "\\.")}$`, "i"))];
+}
+const signupRules = () => PRIVATE ? { owner: OWNER } : signupMode() === "lock" ? { lock: true } : { max: maxAccounts() };
 async function signupOpen() {
   if (PRIVATE) return !(await store.hasUser(OWNER));
+  const mode = signupMode();
+  if (mode === "closed") return false;
   const count = await store.userCount();
-  return process.env.LOCK_SIGNUPS === "true" ? count === 0 : count < MAX_ACCOUNTS;
+  return mode === "lock" ? count === 0 : count < maxAccounts();
 }
 
 // ---------- limits on what the traffic tunnel may reach ----------
@@ -70,7 +100,7 @@ const known = new Map(); // remembers accounts so the database can sleep
 async function whoIs(req) {
   const m = /(?:^|;\s*)session=((\d+)\.(\d+)\.(\d+))\.([\w-]+)/.exec(req.headers.cookie || "");
   if (!m || !store.configured) return null;
-  await store.ready();
+  await ready();
   if (!same(m[5], sign(m[1])) || Number(m[4]) < Date.now()) return null;
   const id = Number(m[2]);
   if (!known.has(id)) {
@@ -79,7 +109,7 @@ async function whoIs(req) {
     known.set(id, { username: row.username, session_version: row.session_version });
   }
   const user = known.get(id);
-  if (!isOwner(user.username)) return null;
+  if (!isOwner(user.username) || isBanned(user.username)) return null;
   return user.session_version === Number(m[3]) ? { id, username: user.username } : null;
 }
 
@@ -128,7 +158,7 @@ const privateFiles = {
 const assets = new Map();
 const TEMPLATED = new Set([".html", ".css"]);
 const COMPRESS = new Set([".html", ".css", ".js", ".svg", ".wasm"]);
-const allFiles = [...new Set([...Object.values(publicFiles), ...Object.values(privateFiles), local("index.html"), local("login.html")])];
+const allFiles = [...new Set([...Object.values(publicFiles), ...Object.values(privateFiles), local("index.html"), local("login.html"), local("admin.html"), local("admin.js")])];
 export const BUILD = (() => {
   const h = crypto.createHash("sha1");
   for (const f of allFiles.sort()) h.update(fs.readFileSync(f));
@@ -145,13 +175,19 @@ function asset(file) {
   }
   return a;
 }
+// Compress one file at a time with light settings; doing them all at once uses a lot of memory.
+let squeezeQueue = Promise.resolve();
 function squeeze(a, kind) {
   const key = kind === "br" ? "br" : "gz";
-  a[key] ??= new Promise((done) => {
-    const finish = (e, out) => done(e ? null : out);
-    if (kind === "br") zlib.brotliCompress(a.body, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: a.body.length } }, finish);
-    else zlib.gzip(a.body, { level: 9 }, finish);
-  });
+  a[key] ??= (squeezeQueue = squeezeQueue.then(() => new Promise((done) => {
+    const finish = (e, out) => done(e || out.length >= a.body.length ? null : out);
+    if (kind === "br") {
+      zlib.brotliCompress(a.body, { params: {
+        [zlib.constants.BROTLI_PARAM_QUALITY]: 6, [zlib.constants.BROTLI_PARAM_LGWIN]: 20,
+        [zlib.constants.BROTLI_PARAM_SIZE_HINT]: a.body.length,
+      } }, finish);
+    } else zlib.gzip(a.body, { level: 6, memLevel: 8 }, finish);
+  })));
   return a[key];
 }
 async function sendFile(req, res, file, isPrivate = false) {
@@ -176,7 +212,7 @@ async function sendFile(req, res, file, isPrivate = false) {
   res.end(req.method === "HEAD" ? undefined : body);
 }
 // Warm the compressed copies in the background so the first visitor doesn't wait.
-setTimeout(() => { for (const f of allFiles) { const a = asset(f); if (COMPRESS.has(a.ext)) { squeeze(a, "br"); squeeze(a, "gzip"); } } }, 50).unref?.();
+setTimeout(() => { for (const f of allFiles) { const a = asset(f); if (COMPRESS.has(a.ext)) squeeze(a, "br"); } }, 50).unref?.();
 
 // ---------- account requests ----------
 class Problem extends Error {
@@ -214,21 +250,35 @@ async function api(req, res, url) {
     if (url.pathname === "/api/state") return send({ ready: false });
     throw new Problem(503, "This site has no database yet.");
   }
-  await store.ready();
+  await ready();
+  if (url.pathname.startsWith("/api/admin/")) return adminApi(req, res, url, send);
+  if (maintenanceText() && !["/api/state", "/api/notice"].includes(url.pathname)) throw new Problem(503, maintenanceText());
   const route = `${req.method} ${url.pathname}`;
   if (req.method !== "GET" && !sameSite(req)) throw new Problem(403, "That request came from another site.");
 
-  if (route === "GET /api/state") return send({ ready: true, signupOpen: await signupOpen(), private: PRIVATE });
+  if (route === "GET /api/state") {
+    return send({ ready: true, signupOpen: await signupOpen(), private: PRIVATE, invite: !PRIVATE && signupMode() === "invite", maintenance: maintenanceText() });
+  }
+  if (route === "GET /api/notice") return send({ announcement: admin.announcement || null, maintenance: maintenanceText() });
   if (route === "POST /api/salt") return send({ salt: await store.saltFor(String((await readJson(req)).username || "").slice(0, 60)) });
   if (route === "POST /api/signup") {
     if (tooMany(req)) throw new Problem(429, "Too many tries. Wait 15 minutes, then try again.");
     const b = await readJson(req);
     const username = String(b.username || "").trim();
     if (username.length < 2 || username.length > 30) throw new Problem(400, "Pick a username between 2 and 30 characters.");
+    if (!PRIVATE && signupMode() === "closed") throw new Problem(403, "Sign-up is closed on this site.");
+    let invite = null;
+    if (!PRIVATE && signupMode() === "invite") {
+      const given = String(b.invite || "").trim().toUpperCase();
+      invite = (admin.invites || []).find((i) => i.code === given);
+      if (!invite) throw new Problem(403, "That invite code isn't right.");
+      if (invite.max && invite.uses >= invite.max) throw new Problem(403, "That invite code has been used up.");
+    }
     const made = await store.createUser({ username, salt: code(b.salt), proof: code(b.proof), lockedKey: code(b.lockedKey) }, signupRules());
     if (made.closed) throw new Problem(403, PRIVATE ? "This Lookout is private." : "Sign-up is closed on this site.");
     if (made.full) throw new Problem(403, "This Lookout is full. Ask the owner for a spot.");
     if (made.taken) throw new Problem(409, "That username is taken.");
+    if (invite) { invite.uses = (invite.uses || 0) + 1; await saveAdmin(); }
     startSession(req, res, made);
     return send({ id: made.id });
   }
@@ -241,6 +291,8 @@ async function api(req, res, url) {
       countTry(req);
       throw new Problem(401, "That username or password is not right.");
     }
+    if (isBanned(user.username)) throw new Problem(403, "This account has been blocked on this site.");
+    store.touchSeen(user.id).catch(() => {});
     startSession(req, res, user);
     return send({ id: user.id, lockedKey: user.locked_key });
   }
@@ -251,7 +303,9 @@ async function api(req, res, url) {
 
   const me = await whoIs(req);
   if (!me) throw new Problem(401, "Sign in first.");
-  if (route === "GET /api/me") return send({ id: me.id, username: me.username, versions: await store.versions(me.id) });
+  if (route === "GET /api/me") {
+    return send({ id: me.id, username: me.username, versions: await store.versions(me.id), blocked: (admin.blocked || []).filter(validHost), admin: PRIVATE && isOwner(me.username) });
+  }
   if (route === "POST /api/signout-all") {
     await store.endSessions(me.id);
     known.delete(me.id);
@@ -294,6 +348,140 @@ async function api(req, res, url) {
   throw new Problem(404, "Nothing here.");
 }
 
+// ---------- admin api ----------
+const live = new Map(); // person id -> their open tunnel sockets
+const keyHash = (k) => crypto.createHash("sha256").update(String(k)).digest("hex");
+function flush(id, sock) {
+  const total = sock.bytesRead + sock.bytesWritten;
+  const extra = total - (sock.counted || 0);
+  if (extra > 0) { sock.counted = total; store.addUsage(id, extra).catch(() => {}); }
+}
+setInterval(() => { for (const [id, set] of live) for (const sock of set) flush(id, sock); }, 5 * 60_000).unref();
+const unsaved = (id) => [...(live.get(id) || [])].reduce((n, s) => n + s.bytesRead + s.bytesWritten - (s.counted || 0), 0);
+async function kick(id) {
+  await store.endSessions(id);
+  known.delete(id);
+  for (const sock of live.get(id) || []) sock.destroy();
+}
+function adminSettings() {
+  return {
+    signups: signupMode(), maxAccounts: admin.maxAccounts || null, defaultMax: MAX_ACCOUNTS,
+    tunnelsPerPerson: admin.tunnelsPerPerson || null, defaultTunnels: TUNNELS_PER_PERSON,
+    blocked: admin.blocked || [], announcement: admin.announcement || null,
+    maintenance: admin.maintenance || { on: false, text: "" }, invites: admin.invites || [],
+  };
+}
+async function forward(req, res, url) {
+  if (!FRIENDS_SITE || ADMIN_KEY.length < 16) throw new Problem(409, "The friends' site isn't connected yet.");
+  const target = new URL(url.pathname, FRIENDS_SITE);
+  for (const [k, v] of url.searchParams) if (k !== "site") target.searchParams.set(k, v);
+  const body = req.method === "GET" ? undefined : await readBody(req, 65536);
+  let reply;
+  try {
+    reply = await fetch(target, { method: req.method, body, redirect: "manual", signal: AbortSignal.timeout(15000),
+      headers: { "X-Admin-Key": ADMIN_KEY, "Content-Type": "application/json" } });
+  } catch { throw new Problem(504, "The friends' site is asleep or waking up."); }
+  const text = await reply.text();
+  if (!(reply.headers.get("content-type") || "").includes("application/json")) throw new Problem(504, "The friends' site is asleep or waking up.");
+  res.writeHead(reply.status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+  res.end(text);
+}
+async function adminApi(req, res, url, send) {
+  const byKey = ADMIN_KEY.length >= 16 && same(keyHash(req.headers["x-admin-key"] || ""), keyHash(ADMIN_KEY));
+  let byOwner = false;
+  if (!byKey && PRIVATE) {
+    const me = await whoIs(req).catch(() => null);
+    byOwner = !!me && isOwner(me.username) && (req.method === "GET" || sameSite(req));
+  }
+  if (!byKey && !byOwner) throw new Problem(404, "Nothing here.");
+  if (byOwner && url.searchParams.get("site") === "friends") return forward(req, res, url);
+  const route = `${req.method} ${url.pathname.slice("/api/admin".length)}`;
+
+  if (route === "GET /overview") {
+    let online = 0, connections = 0, pending = 0;
+    for (const [id, set] of live) { if (set.size) online++; connections += set.size; pending += unsaved(id); }
+    return send({
+      site: PRIVATE ? "private" : "friends", owner: PRIVATE ? OWNER : null, build: BUILD, startedAt,
+      memory: process.memoryUsage().rss, online, connections, accounts: await store.userCount(),
+      maxAccounts: PRIVATE ? 1 : maxAccounts(), monthBytes: (await store.monthTotal()) + pending,
+      db: await store.dbSize(), dbLimit: 1024 ** 3, friendsConnected: PRIVATE ? !!FRIENDS_SITE && ADMIN_KEY.length >= 16 : null,
+      settings: adminSettings(),
+    });
+  }
+  if (route === "GET /users") {
+    return send((await store.listUsers()).map((u) => ({
+      id: u.id, username: u.username, created: u.created_at, lastSeen: live.get(u.id)?.size ? new Date() : u.last_seen,
+      online: live.get(u.id)?.size || 0, bytes: u.bytes + unsaved(u.id), limit: admin.userLimits?.[u.id] || null,
+      banned: isBanned(u.username), owner: PRIVATE && isOwner(u.username),
+    })));
+  }
+  const b = req.method === "POST" ? await readJson(req) : {};
+  const userAction = /^POST \/users\/(kick|ban|unban|delete|limit)$/.exec(route)?.[1];
+  if (userAction) {
+    const id = Number(b.id);
+    const target = Number.isSafeInteger(id) ? await store.userById(id) : null;
+    if (!target) throw new Problem(404, "That account doesn't exist anymore.");
+    if (PRIVATE && isOwner(target.username) && userAction !== "limit") throw new Problem(400, "You can't do that to your own account.");
+    if (userAction === "kick") await kick(id);
+    if (userAction === "ban") {
+      admin.banned = [...new Set([...(admin.banned || []), store.nameKey(target.username)])];
+      await saveAdmin();
+      await kick(id);
+    }
+    if (userAction === "unban") {
+      admin.banned = (admin.banned || []).filter((k) => k !== store.nameKey(target.username));
+      await saveAdmin();
+    }
+    if (userAction === "delete") {
+      await kick(id);
+      await store.deleteUser(id);
+      if (admin.userLimits) delete admin.userLimits[id];
+      admin.banned = (admin.banned || []).filter((k) => k !== store.nameKey(target.username));
+      await saveAdmin();
+    }
+    if (userAction === "limit") {
+      const n = Math.round(Number(b.limit));
+      admin.userLimits ||= {};
+      if (n >= 1 && n <= 50) admin.userLimits[id] = n;
+      else delete admin.userLimits[id];
+      await saveAdmin();
+    }
+    return send({ ok: true });
+  }
+  if (route === "POST /settings") {
+    const whole = (v, lo, hi) => { const n = Math.round(Number(v)); return n >= lo && n <= hi ? n : null; };
+    const text = (v) => String(v || "").trim().slice(0, 300);
+    if (!PRIVATE && ["open", "invite", "closed", "lock"].includes(b.signups)) admin.signups = b.signups;
+    if ("maxAccounts" in b) admin.maxAccounts = whole(b.maxAccounts, 1, 1000);
+    if ("tunnelsPerPerson" in b) admin.tunnelsPerPerson = whole(b.tunnelsPerPerson, 1, 50);
+    if (Array.isArray(b.blocked)) {
+      admin.blocked = [...new Set(b.blocked.slice(0, 500).map(cleanHost).filter(validHost))];
+      applyBlocked();
+    }
+    if ("announcement" in b) admin.announcement = text(b.announcement?.text) ? { id: Date.now().toString(36), text: text(b.announcement.text) } : null;
+    if (!PRIVATE && b.maintenance && typeof b.maintenance === "object") {
+      admin.maintenance = { on: !!b.maintenance.on, text: text(b.maintenance.text) };
+      if (admin.maintenance.on) for (const set of live.values()) for (const sock of set) sock.destroy();
+    }
+    await saveAdmin();
+    return send({ settings: adminSettings() });
+  }
+  if (route === "POST /invites") {
+    const letters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const code = Array.from(crypto.randomBytes(8), (x) => letters[x % letters.length]).join("");
+    const max = Math.max(0, Math.min(100, Math.round(Number(b.max)) || 0));
+    admin.invites = [...(admin.invites || []), { code, max, uses: 0, made: Date.now() }].slice(-100);
+    await saveAdmin();
+    return send({ code, settings: adminSettings() });
+  }
+  if (route === "POST /invites/delete") {
+    admin.invites = (admin.invites || []).filter((i) => i.code !== String(b.code || "").toUpperCase());
+    await saveAdmin();
+    return send({ settings: adminSettings() });
+  }
+  throw new Problem(404, "Nothing here.");
+}
+
 async function handle(req, res) {
   const url = new URL(req.url, "http://x");
   res.setHeader("X-Robots-Tag", "noindex, nofollow");
@@ -311,8 +499,17 @@ async function handle(req, res) {
   }
   if (req.method !== "GET" && req.method !== "HEAD") return res.writeHead(405).end();
   if (publicFiles[url.pathname]) return sendFile(req, res, publicFiles[url.pathname]);
+  if (store.configured) await ready().catch(() => {});
+  if (maintenanceText()) {
+    if (url.pathname === "/") return sendFile(req, res, local("login.html"));
+    return res.writeHead(503, { "Content-Type": "text/plain" }).end(maintenanceText());
+  }
   const me = await whoIs(req).catch(() => null);
   if (url.pathname === "/") return sendFile(req, res, local(me ? "index.html" : "login.html"));
+  if (url.pathname === "/admin" || url.pathname === "/admin.js") {
+    if (!PRIVATE || !me || !isOwner(me.username)) return res.writeHead(404, { "Content-Type": "text/plain" }).end("Nothing here.");
+    return sendFile(req, res, local(url.pathname === "/admin" ? "admin.html" : "admin.js"), true);
+  }
   if (!me) return res.writeHead(401, { "Content-Type": "text/plain" }).end("Sign in first.");
   if (privateFiles[url.pathname]) return sendFile(req, res, privateFiles[url.pathname], true);
   res.writeHead(404, { "Content-Type": "text/plain" }).end("Nothing here.");
@@ -326,18 +523,20 @@ export const server = http.createServer((req, res) => {
 });
 
 // The traffic tunnel. Only a signed-in visitor on this same site may open it.
-const tunnels = new Map(); // open tunnels per person
 server.on("upgrade", async (req, socket, head) => {
   socket.on("error", () => {});
   const me = req.url === "/wisp/" && sameSite(req) ? await whoIs(req).catch(() => null) : null;
-  if (!me) return socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
-  const open = tunnels.get(me.id) || 0;
-  if (!PRIVATE && open >= TUNNELS_PER_PERSON) return socket.end("HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n");
-  tunnels.set(me.id, open + 1);
+  if (!me || maintenanceText()) return socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+  const set = live.get(me.id) || new Set();
+  if (!PRIVATE && set.size >= tunnelLimit(me.id)) return socket.end("HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n");
+  set.add(socket);
+  live.set(me.id, set);
+  store.touchSeen(me.id).catch(() => {});
   socket.once("close", () => {
-    const left = (tunnels.get(me.id) || 1) - 1;
-    if (left > 0) tunnels.set(me.id, left);
-    else tunnels.delete(me.id);
+    set.delete(socket);
+    if (!set.size && live.get(me.id) === set) live.delete(me.id);
+    flush(me.id, socket);
+    store.touchSeen(me.id).catch(() => {});
   });
   wisp.routeRequest(req, socket, head);
 });

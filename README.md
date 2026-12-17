@@ -54,9 +54,19 @@ Optional settings for the friends' copy:
 - `TUNNELS_PER_PERSON`: most open connections per person (default 6).
 - `LOCK_SIGNUPS` set to `true`: only the first account can be made.
 
+## The admin panel
+
+Your private site has an admin panel at `/admin` (also in Settings, under Account). Only your account can open it. It shows who's on, data used, database space and memory, and lets you kick, block or delete accounts, make invite codes, open or close sign-up, change limits, block sites, post an announcement, and turn on maintenance mode.
+
+To let it control your friends' site too, set these in Render:
+- On **both** sites: `ADMIN_KEY`, set to the same long secret (at least 16 letters and numbers).
+- On **your private** site: `FRIENDS_SITE`, set to your friends' link, like `https://lookoutpublic.onrender.com`.
+
+The panel never shows which websites people visit, and it can't read anyone's saves.
+
 ## A backup launcher
 
-`launch.html` is a file you can keep on your computer and open by double-clicking, as another way in if the normal link ever gives you trouble. Open the file in `launch.html` with a text editor and change the address near the top to your own `.onrender.com` address, then double-click it. It loads your launcher and opens Lookout in a blank tab.
+`launch.html` (and `launch-public.html` for your friends) is a file you can keep on your computer and open by double-clicking, as another way in if the normal link ever gives you trouble. Open the file in `launch.html` with a text editor and change the address near the top to your own `.onrender.com` address, then double-click it. It loads your launcher and opens Lookout in a blank tab.
 
 ## Run it on your own computer
 

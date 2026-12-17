@@ -2,6 +2,7 @@
 const $ = (id) => document.getElementById(id);
 Sky.start($("sky"));
 let signingUp = false;
+let inviteMode = false;
 
 function show(up) {
   signingUp = up;
@@ -10,6 +11,8 @@ function show(up) {
     : "Sign in to get your tabs, settings and sites back.";
   $("againrow").hidden = !up;
   $("again").required = up;
+  $("inviterow").hidden = !(up && inviteMode);
+  $("invite").required = up && inviteMode;
   $("password").autocomplete = up ? "new-password" : "current-password";
   $("enter").textContent = up ? "Sign up" : "Sign in";
   $("swap").textContent = up ? "I already have an account" : "Make an account";
@@ -30,7 +33,7 @@ $("door").onsubmit = async (e) => {
   $("enter").disabled = true;
   $("enter").textContent = signingUp ? "Making your account" : "Signing in";
   try {
-    await (signingUp ? Vault.signUp : Vault.signIn)(username, password);
+    await (signingUp ? Vault.signUp(username, password, $("invite").value.trim()) : Vault.signIn(username, password));
     location.replace("/");
   } catch (err) {
     problem(err.message);
@@ -45,11 +48,16 @@ $("door").onsubmit = async (e) => {
     return;
   }
   try {
-    const { ready, signupOpen, private: isPrivate } = await Vault.json("state");
+    const { ready, signupOpen, private: isPrivate, invite, maintenance } = await Vault.json("state");
     if (!ready) {
       $("intro").textContent = "One step left: this site needs a database to save your account. In your host's settings, add an environment variable named DATABASE_URL. The README file shows how to get one for free.";
       return;
     }
+    if (maintenance) {
+      $("intro").textContent = maintenance;
+      return;
+    }
+    inviteMode = !!invite;
     show(false);
     $("swap").hidden = !signupOpen;
     if (isPrivate && !signupOpen) $("intro").textContent = "This Lookout is private. Sign in to continue.";

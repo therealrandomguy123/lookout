@@ -91,11 +91,11 @@ const Vault = (() => {
   }
   const json = async (...args) => (await call(...args)).json();
 
-  async function signUp(username, password) {
+  async function signUp(username, password, invite) {
     const salt = b64(bytes(16));
     const raw = bytes(32);
     const { proof, lock } = await derive(password, salt);
-    const { id } = await json("signup", { username, salt, proof, lockedKey: await lockKey(lock, raw) });
+    const { id } = await json("signup", { username, salt, proof, lockedKey: await lockKey(lock, raw), invite: invite || undefined });
     await set("user", id);
     await set("key", await useKey(raw));
   }

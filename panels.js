@@ -68,6 +68,7 @@ const SECTIONS = [
   ]],
   ["Account", [
     { type: "account" },
+    { type: "button", label: "Admin", name: "Open admin panel", run: () => window.open("/admin", "_blank", "noopener"), show: () => !!Cloud.me?.admin, help: "Manage your site and your friends' site." },
     toggle("saveSites", "Save my signed-in sites", "Keeps website sign-ins in your account, locked with your password."),
     button("Save", "Save now", async () => { await Cloud.saveNow(); refreshSettings(); }),
     button("Backup file", "Download backup", () => {
@@ -304,6 +305,7 @@ function refreshSettings() {
   const groups = query
     ? SECTIONS.map(([n, items]) => [n, items.filter((i) => i.label && `${i.label} ${i.help || ""}`.toLowerCase().includes(query))]).filter(([, items]) => items.length)
     : SECTIONS.filter(([n]) => n === section);
+  for (const g of groups) g[1] = g[1].filter((i) => !i.show || i.show());
   const at = $("items").scrollTop;
   $("items").replaceChildren(...(groups.length ? groups.flatMap(([n, items]) => [el("h3", { textContent: n }), ...items.map(drawItem)]) : [el("p", { className: "hint", textContent: "No setting matches that." })]));
   $("items").scrollTop = at;

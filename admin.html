@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0619">
+<title>Lookout admin</title>
+<link rel="icon" href="/icon.svg?v=__V__">
+<link rel="stylesheet" href="/style.css?v=__V__">
+</head>
+<body class="admin">
+<canvas id="sky" aria-hidden="true"></canvas>
+<header class="adminbar glass">
+  <h1>Admin</h1>
+  <div class="sites" role="tablist" aria-label="Which site">
+    <button role="tab" data-site="private" aria-selected="true">My site</button>
+    <button role="tab" data-site="friends" aria-selected="false">Friends' site</button>
+  </div>
+  <span id="updated" aria-live="polite"></span>
+  <button class="plain" id="refresh">Refresh</button>
+</header>
+<main id="panel"><p class="hint">Loading</p></main>
+<dialog id="ask" class="sheet small"></dialog>
+<div id="toast" class="glass solid" role="status" hidden></div>
+<script src="/sky.js?v=__V__"></script>
+<script src="/admin.js?v=__V__"></script>
+</body>
+</html>

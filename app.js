@@ -232,6 +232,45 @@ function isAd(host) {
   return false;
 }
 
+// ---------- sites the owner blocked ----------
+function isBlockedHost(host) {
+  host = String(host).toLowerCase();
+  return (Cloud.me?.blocked || []).some((d) => host === d || host.endsWith("." + d));
+}
+function blockedPage(host) {
+  const c = THEMES[set.theme] || THEMES.galaxy;
+  const safe = String(host).replace(/[^a-z0-9.-]/gi, "");
+  return `<!doctype html><meta charset="utf-8"><title>Blocked</title>
+<style>body{font:18px/1.55 system-ui,sans-serif;color:${c.ink};background:linear-gradient(160deg,${c.colors.mid},${c.colors.deep}) fixed;display:grid;place-content:center;min-height:90vh;margin:0;padding:24px}h1{margin:0 0 10px;font-size:32px}p{margin:0;max-width:46ch;color:${c.soft}}</style>
+<div><h1>This site is blocked here</h1><p>The owner of this Lookout has blocked ${safe}.</p></div>`;
+}
+
+// ---------- announcements and maintenance ----------
+async function checkNotice() {
+  try {
+    const n = await Vault.json("notice");
+    if (n.maintenance) {
+      Cloud.leaving = true;
+      return location.reload();
+    }
+    const a = n.announcement;
+    let closed = "";
+    try { closed = localStorage.getItem("lookout-ann") || ""; } catch {}
+    const box = $("banner");
+    if (a && a.id !== closed) {
+      box.querySelector("p").textContent = a.text;
+      box.dataset.id = a.id;
+      box.hidden = false;
+    } else box.hidden = true;
+    const me = await Vault.json("me");
+    if (Cloud.me) Cloud.me.blocked = me.blocked || [];
+  } catch {}
+}
+$("banner").querySelector("button").onclick = () => {
+  try { localStorage.setItem("lookout-ann", $("banner").dataset.id); } catch {}
+  $("banner").hidden = true;
+};
+
 // ---------- loading pages ----------
 function makeFrame(tab) {
   const el = document.createElement("iframe");
@@ -282,6 +321,16 @@ function makeFrame(tab) {
   });
 
   Tap.tap(frame.hooks.fetch.intercept, ({ parsed }, props) => {
+    const host = parsed.url.hostname;
+    if (!isBlockedHost(host)) return;
+    const page = parsed.destination === "document" || parsed.destination === "iframe";
+    props.response = {
+      body: page ? blockedPage(host) : "", status: 403, statusText: "Blocked",
+      headers: ScramjetHeaders.fromRawHeaders([["Content-Type", page ? "text/html; charset=utf-8" : "text/plain"]]),
+    };
+  });
+  Tap.tap(frame.hooks.fetch.intercept, ({ parsed }, props) => {
+    if (props.response) return;
     if (!set.blockAds || parsed.destination === "iframe" || parsed.destination === "document" || !isAd(parsed.url.hostname)) return;
     blocked++;
     const headers = ScramjetHeaders.fromRawHeaders([["Content-Type", parsed.destination === "script" ? "text/javascript" : "text/plain"], ["Access-Control-Allow-Origin", "*"]]);
@@ -711,6 +760,8 @@ Sky.start($("sky"), { spot: [0.72, 0.38] });
   if (set.startup === "page" && set.homePage && !current.url) visit(set.homePage);
   loadWeather();
   for (const t of profile.tiles) findIcon(t.url);
+  checkNotice();
+  setInterval(checkNotice, 60_000);
 })().catch((e) => {
   console.error(e);
   failed = e.message.startsWith("This browser") ? e.message : "The browser could not start. Reload the page to try again.";

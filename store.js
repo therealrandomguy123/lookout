@@ -32,6 +32,10 @@ export function ready() {
       version int not null, data bytea not null, saved_at timestamptz not null default now(),
       primary key (user_id, kind))`);
     await q(`create table if not exists meta (name text primary key, value text not null)`);
+    await q(`alter table users add column if not exists last_seen timestamptz`);
+    await q(`create table if not exists usage (
+      user_id int not null references users(id) on delete cascade, month text not null,
+      bytes bigint not null default 0, primary key (user_id, month))`);
     await q(`insert into meta values ('secret', $1) on conflict do nothing`, [crypto.randomBytes(32).toString("base64url")]);
     secret = Buffer.from((await q(`select value from meta where name = 'secret'`)).rows[0].value, "base64url");
   })().catch((e) => {
@@ -119,3 +123,23 @@ export async function writeSave(id, kind, base, data) {
     : await q(`update saves set data=$4, version=version+1, saved_at=now() where user_id=$1 and kind=$2 and version=$3 returning version`, [id, kind, base, data]);
   return r.rows[0]?.version ?? null;
 }
+
+// ---------- admin ----------
+export const month = () => new Date().toISOString().slice(0, 7);
+export async function getAdmin() {
+  const row = (await q("select value from meta where name = 'admin'")).rows[0];
+  try { return row ? JSON.parse(row.value) : {}; } catch { return {}; }
+}
+export const setAdmin = (value) =>
+  q(`insert into meta values ('admin', $1) on conflict (name) do update set value = excluded.value`, [JSON.stringify(value)]);
+export const touchSeen = (id) => q("update users set last_seen = now() where id = $1", [id]);
+export const addUsage = (id, bytes) =>
+  q(`insert into usage (user_id, month, bytes) values ($1, $2, $3)
+     on conflict (user_id, month) do update set bytes = usage.bytes + excluded.bytes`, [id, month(), Math.round(bytes)]);
+export async function listUsers() {
+  const rows = (await q(`select u.id, u.username, u.created_at, u.last_seen, coalesce(g.bytes, 0)::bigint as bytes
+    from users u left join usage g on g.user_id = u.id and g.month = $1 order by u.created_at`, [month()])).rows;
+  return rows.map((r) => ({ ...r, bytes: Number(r.bytes) }));
+}
+export const monthTotal = async () => Number((await q("select coalesce(sum(bytes), 0)::bigint as n from usage where month = $1", [month()])).rows[0].n);
+export const dbSize = async () => Number((await q("select pg_database_size(current_database())::bigint as n")).rows[0].n);
