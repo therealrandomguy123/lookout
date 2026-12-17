@@ -68,7 +68,7 @@ const SECTIONS = [
   ]],
   ["Account", [
     { type: "account" },
-    { type: "button", label: "Admin", name: "Open admin panel", run: () => window.open("/admin", "_blank", "noopener"), show: () => !!Cloud.me?.admin, help: "Manage your site and your friends' site." },
+    { type: "button", label: "Admin", name: "Open admin panel", run: () => openInBlank("/admin"), show: () => !!Cloud.me?.admin, help: "Manage your site and your friends' site." },
     toggle("saveSites", "Save my signed-in sites", "Keeps website sign-ins in your account, locked with your password."),
     button("Save", "Save now", async () => { await Cloud.saveNow(); refreshSettings(); }),
     button("Backup file", "Download backup", () => {

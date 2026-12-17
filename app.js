@@ -563,8 +563,9 @@ function rememberTabs() {
 }
 
 // ---------- things you can do, from buttons or keys ----------
-function openCloak() {
-  if (window.top !== window.self) return toast("Already in a blank tab");
+// Opens a Lookout page inside a disguised about:blank tab, so the address stays hidden.
+function openInBlank(path = "/", guardCurrent = false) {
+  if (guardCurrent && window.top !== window.self) return toast("Already in a blank tab");
   const win = window.open("about:blank", "_blank");
   if (!win) return toast("Your browser blocked the new tab. Allow pop-ups, then try again.");
   const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -573,10 +574,11 @@ function openCloak() {
   const head = "<title>" + (name ? esc(name) : "about:blank") + "</title>" + (ic ? '<link rel="icon" href="' + esc(ic) + '">' : "");
   win.document.open();
   const guard = '<scr' + 'ipt>addEventListener("beforeunload",function(e){var k=false;try{k=document.querySelector("iframe").contentWindow.lookoutConfirmClose();}catch(x){k=true;}if(k){e.preventDefault();e.returnValue="Leave?";}})</scr' + 'ipt>';
-  win.document.write('<!doctype html><html><head><meta charset="utf-8">' + head + '<style>html,body,iframe{margin:0;height:100%;width:100%;border:0;display:block}</style></head><body><iframe src="' + location.origin + '/" allow="fullscreen; clipboard-read; clipboard-write"></iframe>' + guard + '</body></html>');
+  win.document.write('<!doctype html><html><head><meta charset="utf-8">' + head + '<style>html,body,iframe{margin:0;height:100%;width:100%;border:0;display:block}</style></head><body><iframe src="' + location.origin + esc(path) + '" allow="fullscreen; clipboard-read; clipboard-write"></iframe>' + guard + '</body></html>');
   win.document.close();
   toast("Opened in a blank tab");
 }
+function openCloak() { openInBlank("/", true); }
 const actions = {
   newTab: () => newTab(), closeTab: () => closeTab(current),
   reopen: () => { const t = closed.pop(); t ? newTab(t.url, { title: t.title }) : toast("No closed tabs to bring back"); },
