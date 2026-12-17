@@ -70,7 +70,7 @@ const SECTIONS = [
   ]],
   ["Account", [
     { type: "account" },
-    { type: "button", label: "Admin", name: "Open admin panel", run: () => openInBlank("/admin"), show: () => !!Cloud.me?.admin, help: "Manage your site and your friends' site." },
+    { type: "button", label: "Admin", name: "Open admin panel", run: () => openAdmin(), show: () => !!Cloud.me?.admin, help: "Opens in a Lookout tab. Manage all three of your sites." },
     { type: "button", label: "Priority access", name: "Switch to Lookout Priority", run: () => switchToPriority(), show: () => !!Cloud.me?.priority, help: "A faster copy for a few people. Sign in there with the same username and password." },
     { type: "button", label: "Priority launcher", name: "Download it", run: () => downloadLauncher(Cloud.me.priority), show: () => !!Cloud.me?.priority, help: "Opens Lookout Priority in a blank tab." },
     { type: "button", label: "Launcher", name: "Download launcher", run: () => downloadLauncher(), help: "A file that opens this Lookout in a blank tab, in case the link is blocked." },

@@ -101,6 +101,7 @@ function call(t, data = {}) {
 function setStatus(text) {
   $("status").textContent = text || "";
   $("status").hidden = !text;
+  if (text) $("boottext").textContent = text;
   if (!S.me) $("count").textContent = text ? "Connecting" : "";
 }
 function goneScreen(text) {

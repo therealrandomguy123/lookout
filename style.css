@@ -497,3 +497,5 @@ kbd { display: inline-block; min-width: 1.600rem; padding: .1rem .45rem; border-
 .steps { margin: .9rem 0 1.200rem; padding-left: 1.200rem; color: var(--ink); line-height: 1.6; }
 #ask.priority .row { flex-wrap: wrap; }
 .tag.pri { background: linear-gradient(100deg, rgb(from var(--accent) r g b / .35), rgb(from var(--accent2) r g b / .35)); color: #fff; }
+.login .brandmark { display: block; width: 3.400rem; height: 3.400rem; margin-bottom: 1rem; filter: drop-shadow(0 10px 24px rgb(120 70 255 / .45)); }
+h1 .brandmark { width: 1.900rem; height: 1.900rem; vertical-align: -0.300rem; margin-right: .6rem; }

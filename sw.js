@@ -2,7 +2,7 @@ importScripts("/controller/controller.sw.js");
 
 // Cache the big static files (fonts, icon, styles) so repeat loads are instant
 // and use less of the host's bandwidth. Everything else is left untouched.
-const CACHE = "lookout-shell-v2";
+const CACHE = "lookout-shell-v3";
 const SHELL = ["/style.css", "/icon.svg", "/font-display.woff2", "/font-text.woff2"];
 
 addEventListener("activate", (event) => {

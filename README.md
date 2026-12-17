@@ -56,7 +56,7 @@ Optional settings for the friends' copy:
 
 ## The admin panel
 
-Your private site has an admin panel at `/admin` (also in Settings, under Account). Only your account can open it. It shows who's on, data used, database space and memory, and lets you kick, block or delete accounts, make invite codes, open or close sign-up, change limits, block sites, post an announcement, and turn on maintenance mode.
+Your private site has an admin panel at `/admin` (Settings → Account → Admin opens it as a Lookout tab, lookout://admin). Only your account can open it. It shows who's on, data used, database space and memory, and lets you kick, block or delete accounts, make invite codes, open or close sign-up, change limits, block sites, post an announcement, and turn on maintenance mode.
 
 To let it control your friends' site too, set these in Render:
 - On **both** sites: `ADMIN_KEY`, set to the same long secret (at least 16 letters and numbers).

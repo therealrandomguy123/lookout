@@ -17,8 +17,7 @@ body { font: 400 17px/1.55 Onest, system-ui, sans-serif; color: var(--ink); back
 a { color: inherit; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 header { display: flex; align-items: center; gap: .7rem; padding: 1.4rem clamp(1.2rem, 5vw, 3.5rem); }
-.mark { width: 2.2rem; height: 2.2rem; border-radius: 11px; background: var(--grad); position: relative; box-shadow: 0 6px 18px rgb(169 123 255 / .4); }
-.mark::after { content: ""; position: absolute; inset: .58rem; border-radius: 50%; border: 2.5px solid var(--on); border-right-color: transparent; transform: rotate(-35deg); }
+.mark { width: 2.5rem; height: 2.5rem; display: block; filter: drop-shadow(0 6px 16px rgb(120 70 255 / .45)); }
 header b { font: 600 1.1rem Unbounded, sans-serif; letter-spacing: -.01em; }
 header nav { margin-left: auto; }
 header nav a { text-decoration: none; padding: .55rem 1rem; border-radius: 12px; border: 1px solid rgb(255 255 255 / .14); background: rgb(var(--glass) / .5); font-weight: 550; font-size: .95rem; }
@@ -47,7 +46,7 @@ h1 { margin: 0; font: 500 clamp(2.6rem, 7.5vw, 5.2rem)/1.04 Unbounded, sans-seri
 </head>
 <body>
 <canvas id="sky" aria-hidden="true"></canvas>
-<header><span class="mark" aria-hidden="true"></span><b id="name">Lookout</b><nav><a href="/">Sign in</a></nav></header>
+<header><img class="mark" src="/icon.svg?v=__V__" alt=""><b id="name">Lookout</b><nav><a href="/">Sign in</a></nav></header>
 <main>
   <h1 id="title">A browser that lives in a tab.</h1>
   <p class="lead" id="lead">Download the launcher, make a free account, and Lookout opens in a blank tab whenever you want it. Your settings and sites follow your account.</p>

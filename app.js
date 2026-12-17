@@ -376,7 +376,7 @@ function makeFrame(tab) {
   });
 }
 // Lookout's own pages, like the chat, open in a tab without going through the engine.
-const INTERNAL = { "lookout://chat": { path: "/chat", title: "Chat" } };
+const INTERNAL = { "lookout://chat": { path: "/chat", title: "Chat", icon: "chat" }, "lookout://admin": { path: "/admin", title: "Admin", icon: "shield" } };
 function makeInternal(tab, url) {
   const el = document.createElement("iframe");
   el.title = INTERNAL[url].title;
@@ -395,12 +395,15 @@ window.lookoutChatTitle = (win, title) => {
   const tab = tabs.find((t) => t.frame?.internal && t.frame.element.contentWindow === win);
   if (tab && tab.title !== title) { tab.title = title; draw(); }
 };
-function openChat() {
-  const tab = tabs.find((t) => t.url === "lookout://chat");
+// Opens one of Lookout's own pages in a tab, reusing the tab if it's already open.
+function openInternal(url) {
+  const tab = tabs.find((t) => t.url === url);
   if (tab) return select(tab);
-  if (current && !current.url) return load(current, "lookout://chat");
-  newTab("lookout://chat");
+  if (current && !current.url) return load(current, url);
+  newTab(url);
 }
+const openChat = () => openInternal("lookout://chat");
+const openAdmin = () => { $("settings").close?.(); openInternal("lookout://admin"); };
 function load(tab, url, step) {
   if (INTERNAL[url] || tab.frame?.internal) {
     if (tab.frame && tab.frame.internal !== url) dropFrame(tab);
@@ -565,11 +568,11 @@ function draw(force) {
     tab.el.classList.toggle("pinned", tab.pinned);
     tab.pick.setAttribute("aria-selected", on);
     if (tab.name.textContent !== tab.title) tab.name.textContent = tab.pick.title = tab.title;
-    const face = tab.loading ? "busy" : INTERNAL[tab.url] ? "internal" : !tab.url || !(set.tabIcons || tab.pinned) ? "" : hostOf(tab.url) + !!profile.icons[hostOf(tab.url)];
+    const face = tab.loading ? "busy" : INTERNAL[tab.url] ? "internal:" + tab.url : !tab.url || !(set.tabIcons || tab.pinned) ? "" : hostOf(tab.url) + !!profile.icons[hostOf(tab.url)];
     if (tab.face !== face) {
       tab.face = face;
-      tab.mark.className = face === "busy" ? "spinner" : face === "internal" ? "inner" : "";
-      if (face === "internal") tab.mark.innerHTML = icon("chat");
+      tab.mark.className = face === "busy" ? "spinner" : face.startsWith("internal") ? "inner" : "";
+      if (face.startsWith("internal")) tab.mark.innerHTML = icon(INTERNAL[tab.url].icon);
       else tab.mark.replaceChildren(...(face && face !== "busy" ? [iconEl(tab.url)] : []));
     }
     const pane = panes.find((p) => p[0] === tab);
