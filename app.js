@@ -456,7 +456,8 @@ function openCloak() {
   try { name = localStorage.getItem("lookout-tab-title") || ""; ic = localStorage.getItem("lookout-tab-icon") || ""; } catch {}
   const head = "<title>" + (name ? esc(name) : "about:blank") + "</title>" + (ic ? '<link rel="icon" href="' + esc(ic) + '">' : "");
   win.document.open();
-  win.document.write('<!doctype html><html><head><meta charset="utf-8">' + head + '<style>html,body,iframe{margin:0;height:100%;width:100%;border:0;display:block}</style></head><body><iframe src="' + location.origin + '/" allow="fullscreen; clipboard-read; clipboard-write"></iframe></body></html>');
+  const guard = '<scr' + 'ipt>addEventListener("beforeunload",function(e){var k=false;try{k=document.querySelector("iframe").contentWindow.lookoutConfirmClose();}catch(x){k=true;}if(k){e.preventDefault();e.returnValue="Leave?";}})</scr' + 'ipt>';
+  win.document.write('<!doctype html><html><head><meta charset="utf-8">' + head + '<style>html,body,iframe{margin:0;height:100%;width:100%;border:0;display:block}</style></head><body><iframe src="' + location.origin + '/" allow="fullscreen; clipboard-read; clipboard-write"></iframe>' + guard + '</body></html>');
   win.document.close();
   toast("Opened in a blank tab");
 }
@@ -508,13 +509,13 @@ function onKey(e) {
 }
 addEventListener("keydown", onKey, true);
 
-// A confirm step so the site isn't closed by accident.
+// A confirm step so the site isn't closed by accident. Also read by the
+// about:blank wrapper when Lookout is running disguised inside it.
+window.lookoutConfirmClose = () => !Cloud.leaving && set.confirmClose && !!Cloud.key;
 addEventListener("beforeunload", (e) => {
-  if (Cloud.leaving || !set.confirmClose) return;
-  if (tabs.some((t) => t.url) || (Cloud.key && Cloud.status !== "Saved")) {
-    e.preventDefault();
-    e.returnValue = "";
-  }
+  if (!window.lookoutConfirmClose()) return;
+  e.preventDefault();
+  e.returnValue = "Leave Lookout?";
 });
 
 // ---------- address bar suggestions ----------
