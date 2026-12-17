@@ -246,6 +246,14 @@ function blockedPage(host) {
 }
 
 // ---------- announcements and maintenance ----------
+// Checked every 15 seconds while you're looking, and right away when you come back
+// to the tab. Hidden tabs don't check, so a forgotten tab doesn't keep the server awake.
+let noticeRev = null; // changes whenever the owner changes a setting
+function startNotices() {
+  checkNotice();
+  setInterval(() => { if (!document.hidden) checkNotice(); }, 15_000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) checkNotice(); });
+}
 async function checkNotice() {
   try {
     const n = await Vault.json("notice");
@@ -262,8 +270,11 @@ async function checkNotice() {
       box.dataset.id = a.id;
       box.hidden = false;
     } else box.hidden = true;
-    const me = await Vault.json("me");
-    if (Cloud.me) Cloud.me.blocked = me.blocked || [];
+    if (n.rev !== noticeRev) { // only fetch the blocked-sites list again after a change
+      noticeRev = n.rev;
+      const me = await Vault.json("me");
+      if (Cloud.me) Cloud.me.blocked = me.blocked || [];
+    }
   } catch {}
 }
 $("banner").querySelector("button").onclick = () => {
@@ -734,6 +745,7 @@ Sky.start($("sky"), { spot: [0.72, 0.38] });
     select(tabs[profile.active] || newTab(null, { quiet: true }));
   } else newTab();
   document.body.classList.remove("loading");
+  startNotices();
   setInterval(() => { tabs.forEach(watch); draw(); rememberTabs(); }, 300);
 
   if (!("serviceWorker" in navigator)) throw new Error("This browser blocks a feature the site needs. Use a normal (not private) window, and open the site with https.");
@@ -760,8 +772,7 @@ Sky.start($("sky"), { spot: [0.72, 0.38] });
   if (set.startup === "page" && set.homePage && !current.url) visit(set.homePage);
   loadWeather();
   for (const t of profile.tiles) findIcon(t.url);
-  checkNotice();
-  setInterval(checkNotice, 60_000);
+
 })().catch((e) => {
   console.error(e);
   failed = e.message.startsWith("This browser") ? e.message : "The browser could not start. Reload the page to try again.";

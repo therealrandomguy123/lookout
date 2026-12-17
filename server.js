@@ -48,7 +48,7 @@ async function ready() {
   adminLoading ??= store.getAdmin().then((a) => { admin = a || {}; applyBlocked(); }, (e) => { adminLoading = null; throw e; });
   await adminLoading;
 }
-const saveAdmin = () => store.setAdmin(admin);
+const saveAdmin = () => { admin.rev = (admin.rev || 0) + 1; return store.setAdmin(admin); };
 const maxAccounts = () => admin.maxAccounts || MAX_ACCOUNTS;
 const signupMode = () => admin.signups || (process.env.LOCK_SIGNUPS === "true" ? "lock" : "open");
 const tunnelLimit = (id) => admin.userLimits?.[id] || admin.tunnelsPerPerson || TUNNELS_PER_PERSON;
@@ -259,7 +259,7 @@ async function api(req, res, url) {
   if (route === "GET /api/state") {
     return send({ ready: true, signupOpen: await signupOpen(), private: PRIVATE, invite: !PRIVATE && signupMode() === "invite", maintenance: maintenanceText() });
   }
-  if (route === "GET /api/notice") return send({ announcement: admin.announcement || null, maintenance: maintenanceText() });
+  if (route === "GET /api/notice") return send({ announcement: admin.announcement || null, maintenance: maintenanceText(), rev: admin.rev || 0 });
   if (route === "POST /api/salt") return send({ salt: await store.saltFor(String((await readJson(req)).username || "").slice(0, 60)) });
   if (route === "POST /api/signup") {
     if (tooMany(req)) throw new Problem(429, "Too many tries. Wait 15 minutes, then try again.");

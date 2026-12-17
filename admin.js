@@ -218,7 +218,7 @@ function drawAnnouncement(o) {
   };
   const clear = cur ? el("button", { className: "plain", type: "button", textContent: "Remove" }) : null;
   if (clear) clear.onclick = () => act(() => call("settings", { announcement: null }), "Announcement removed");
-  return section("Announcement", "Shows as a banner for everyone signed in, within about a minute. They can close it.", area, el("div", { className: "row" }, clear, post));
+  return section("Announcement", "Shows as a banner for everyone signed in, within about 15 seconds. They can close it.", area, el("div", { className: "row" }, clear, post));
 }
 
 function drawMaintenance(o) {
