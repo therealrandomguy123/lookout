@@ -64,10 +64,11 @@ To let it control your friends' site too, set these in Render:
 
 The panel never shows which websites people visit, and it can't read anyone's saves.
 
-People on the friends' site can send you feedback from the "Tell the owner" box on the start page (or Settings → Account → Send feedback). They pick what it's about (site not working, idea, problem, other), and it shows up in the panel under the Friends' site tab with that label. Anyone who doesn't want the box can close it; Settings → Start page → Feedback box brings it back.
+People on the friends' site can send you feedback from the Feedback button in the bottom-right corner of the start page (or Settings → Account → Send feedback). They pick what it's about (site not working, idea, problem, other), and it shows up in the panel under the Friends' site tab with that label. Anyone who doesn't want the button can turn it off in Settings → Start page → Feedback button.
 
 ## Handy extras
 
+- The buttons under the start-page search box search Google, DuckDuckGo, YouTube or Wikipedia directly.
 - Press Alt+/ to see every keyboard shortcut.
 - Right-click the + (new tab) button to bring back a tab you closed.
 

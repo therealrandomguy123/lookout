@@ -737,7 +737,7 @@ function applySettings() {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(accent.slice(i, i + 2), 16));
   const root = document.documentElement.style;
   const vars = {
-    "--accent": accent, "--on-accent": r * 0.3 + g * 0.59 + b * 0.11 > 120 ? "#120a22" : "#ffffff", "--glass": theme.glass, "--ink": theme.ink, "--soft": theme.soft, "--deep": theme.colors.deep,
+    "--accent": accent, "--accent2": theme.colors.tip, "--on-accent": r * 0.3 + g * 0.59 + b * 0.11 > 120 ? "#120a22" : "#ffffff", "--glass": theme.glass, "--ink": theme.ink, "--soft": theme.soft, "--deep": theme.colors.deep,
     "--alpha": (0.9 - set.clear * 0.0078).toFixed(3), "--blur": set.blur + "px", "--r": set.corners + "px", "--dim": set.pictureDim / 100,
   };
   for (const [k, v] of Object.entries(vars)) root.setProperty(k, v);
@@ -751,7 +751,7 @@ function applySettings() {
   Sky.set({
     mode: usePicture ? "picture" : set.background === "picture" ? "live" : set.background,
     stars: set.stars, glow: set.glow, speed: set.speed, shooting: set.shooting, parallax: set.parallax, colors: theme.colors,
-    spot: set.layout === "center" ? [0.5, 0.74] : [0.72, 0.38],
+    spot: set.startLayout === "center" ? [0.5, 0.74] : [0.72, 0.38],
   });
   for (const el of document.querySelectorAll("[data-show]")) el.hidden = !set[el.dataset.show];
   for (const el of document.querySelectorAll("[data-do]")) {

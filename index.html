@@ -43,36 +43,41 @@
 <main id="stage">
   <section id="start" hidden>
     <div id="hero">
-      <div id="clock"></div>
-      <p id="hello"></p>
-      <form id="startgo" class="glass" role="search">
-        <input id="startaddress" aria-label="Search or type a web address" placeholder="Search or type a web address" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
-        <button class="main">Go</button>
+      <p id="when"><span id="clock"></span><span id="today"></span></p>
+      <h1 id="hello"></h1>
+      <form id="startgo" role="search">
+        <span id="engmark" aria-hidden="true"></span>
+        <input id="startaddress" aria-label="Search or type a web address" placeholder="Search the web or type an address" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
+        <button class="main">Search</button>
       </form>
+      <div id="quick" role="group" aria-label="Search on a site"></div>
       <ul id="tiles" aria-label="Your sites"></ul>
-      <section id="fbbox" class="glass" hidden aria-labelledby="fbtitle">
-        <div class="fbtop">
-          <div><h2 id="fbtitle">Tell the owner</h2><p>Site not working, or got an idea? Send it here. It goes straight to the person who runs this Lookout.</p></div>
-          <button type="button" id="fbhide" class="icon" data-icon="cross" aria-label="Hide this box" title="Hide this box"></button>
-        </div>
-        <form id="fbform">
-          <div class="fbkinds" role="radiogroup" aria-label="What is it about">
-            <button type="button" role="radio" aria-checked="true" data-kind="Site not working">Site not working</button>
-            <button type="button" role="radio" aria-checked="false" data-kind="Idea">Idea</button>
-            <button type="button" role="radio" aria-checked="false" data-kind="Problem">Problem</button>
-            <button type="button" role="radio" aria-checked="false" data-kind="Other">Other</button>
-          </div>
-          <textarea id="fbtext" rows="3" maxlength="1975" aria-label="Your message" placeholder="Which site, and what happens when you open it?"></textarea>
-          <div class="fbfoot"><span id="fbcount" aria-hidden="true">0 / 1975</span><p id="fbproblem" class="problem" role="alert"></p><button class="main" id="fbsend">Send to owner</button></div>
-        </form>
-        <div id="fbdone" hidden role="status"><span class="tick" aria-hidden="true"></span><div><b>Sent. Thanks!</b><p>The owner reads these in their admin panel.</p></div><button type="button" class="plain" id="fbagain">Send another</button></div>
-      </section>
       <p id="notice" role="status"></p>
     </div>
     <aside id="cards">
-      <section id="weather" class="glass card"></section>
-      <section id="notes" class="glass card"><label for="notepad">Notes</label><textarea id="notepad" placeholder="Anything you want to keep" maxlength="20000"></textarea></section>
+      <div class="dock" id="weatherdock"><section id="weather" class="glass solid card pop" hidden></section><button type="button" id="weatherpill" class="pill" aria-expanded="false" aria-controls="weather"></button></div>
+      <div class="dock" id="notesdock"><section id="notes" class="glass solid card pop" hidden><label for="notepad">Notes</label><textarea id="notepad" placeholder="Anything you want to keep" maxlength="20000"></textarea></section><button type="button" id="notespill" class="pill" aria-expanded="false" aria-controls="notes"></button></div>
     </aside>
+    <div class="dock" id="fbdock" hidden>
+        <section id="fbbox" class="glass solid pop" hidden aria-labelledby="fbtitle">
+          <div class="fbtop">
+            <div><h2 id="fbtitle">Tell the owner</h2><p>Site not working, or got an idea? Send it here. It goes straight to the person who runs this Lookout.</p></div>
+            <button type="button" id="fbhide" class="icon" data-icon="cross" aria-label="Close" title="Close"></button>
+          </div>
+          <form id="fbform">
+            <div class="fbkinds" role="radiogroup" aria-label="What is it about">
+              <button type="button" role="radio" aria-checked="true" data-kind="Site not working">Site not working</button>
+              <button type="button" role="radio" aria-checked="false" data-kind="Idea">Idea</button>
+              <button type="button" role="radio" aria-checked="false" data-kind="Problem">Problem</button>
+              <button type="button" role="radio" aria-checked="false" data-kind="Other">Other</button>
+            </div>
+            <textarea id="fbtext" rows="3" maxlength="1975" aria-label="Your message" placeholder="Which site, and what happens when you open it?"></textarea>
+            <div class="fbfoot"><span id="fbcount" aria-hidden="true">0 / 1975</span><p id="fbproblem" class="problem" role="alert"></p><button class="main" id="fbsend">Send to owner</button></div>
+          </form>
+          <div id="fbdone" hidden role="status"><span class="tick" aria-hidden="true"></span><div><b>Sent. Thanks!</b><p>The owner reads these in their admin panel.</p></div><button type="button" class="plain" id="fbagain">Send another</button></div>
+        </section>
+      <button type="button" id="fbfab" aria-expanded="false" aria-controls="fbbox"></button>
+    </div>
   </section>
   <div id="divider" hidden role="separator" aria-label="Resize split screen"></div>
 </main>

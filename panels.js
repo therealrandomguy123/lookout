@@ -31,13 +31,13 @@ const SECTIONS = [
     toggle("showCloak", "Blank-tab button", "Opens Lookout inside an about:blank tab to hide the address."),
   ]],
   ["Start page", [
-    choice("layout", "Layout", [["left", "Left"], ["center", "Center"]]),
+    choice("startLayout", "Layout", [["center", "Center"], ["left", "Left"]]),
     toggle("showClock", "Clock"), toggle("clock24", "24-hour clock"), toggle("seconds", "Show seconds"), toggle("showDate", "Date"),
     toggle("showGreeting", "Greeting"), words("name", "Your name", "Added to the greeting."),
-    toggle("showSearch", "Search box"), toggle("showTiles", "Your sites"), choice("tileSize", "Site size", [["s", "Small"], ["m", "Medium"], ["l", "Large"]]), toggle("tileLabels", "Site names"),
+    toggle("showSearch", "Search box"), toggle("showQuick", "Quick search buttons", "Google, DuckDuckGo, YouTube and Wikipedia under the search box."), toggle("showTiles", "Your sites"), choice("tileSize", "Site size", [["s", "Small"], ["m", "Medium"], ["l", "Large"]]), toggle("tileLabels", "Site names"),
     toggle("showWeather", "Weather", "Weather data by Open-Meteo.com, CC BY 4.0."), { type: "button", label: "Weather city", name: () => (set.city ? `${set.city.name}, change` : "Pick a city"), run: () => pickCity() },
     choice("unit", "Temperature", [["f", "Fahrenheit"], ["c", "Celsius"]]), toggle("showNotes", "Notes"),
-    { ...toggle("showFeedback", "Feedback box", "A box for sending ideas and broken sites to the owner."), show: () => !!Cloud.me?.feedback },
+    { ...toggle("showFeedback", "Feedback button", "A button in the corner for sending ideas and broken sites to the owner."), show: () => !!Cloud.me?.feedback },
   ]],
   ["Browsing", [
     choice("startup", "When Lookout opens", [["restore", "Bring my tabs back"], ["fresh", "Start page"], ["page", "One set page"]]),

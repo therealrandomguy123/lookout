@@ -7,6 +7,9 @@ const ICONS = {
   star: "M10 3l2.100 4.500 4.900.6-3.600 3.400.9 4.900L10 14l-4.300 2.400.9-4.900L3 8.100l4.900-.6z", moon: "M16 11.800A6.500 6.500 0 1 1 8.200 4a5.200 5.200 0 0 0 7.800 7.800z",
   split: "M3.500 4.500h13v11h-13zM10 4.500v11", full: "M4 8V4h4M12 4h4v4M16 12v4h-4M8 16H4v-4", clock: "M10 3.200a6.800 6.800 0 1 0 0 13.600 6.800 6.800 0 0 0 0-13.600M10 6.200V10l2.600 1.700",
   gear: "M4 6h7M15 6h1M4 14h1M9 14h7M13 4.200a1.800 1.800 0 1 0 0 3.600 1.800 1.800 0 0 0 0-3.600M7 12.200a1.800 1.800 0 1 0 0 3.600 1.800 1.800 0 0 0 0-3.600",
+  search: "M8.800 3.500a5.300 5.300 0 1 0 0 10.600 5.300 5.300 0 0 0 0-10.600M12.700 12.700l3.800 3.800",
+  note: "M5 3.500h10v13H5zM8 7.500h4M8 10.500h4M8 13.500h2.500",
+  chat: "M3.500 4.500h13v9H9l-4 3v-3H3.500z",
   look: "M10 3l1.600 4.400L16 9l-4.400 1.600L10 15l-1.600-4.400L4 9l4.400-1.600zM15.500 13.500l.6 1.400 1.400.6-1.400.6-.6 1.400-.6-1.400-1.400-.6 1.400-.6z",
   window: "M3.500 4.500h13v11h-13zM3.500 8h13M6 6.200h.01M8.200 6.200h.01",
   globe: "M10 3.200a6.800 6.800 0 1 0 0 13.600 6.800 6.800 0 0 0 0-13.600M3.200 10h13.600M10 3.200c-2.300 2.200-2.300 11.400 0 13.600M10 3.200c2.300 2.200 2.300 11.400 0 13.600",
@@ -95,18 +98,72 @@ function sortable(el, kind, index, move) {
 function drawClock() {
   const now = new Date();
   $("clock").hidden = !set.showClock;
-  $("hello").hidden = !set.showDate && !set.showGreeting;
+  $("today").hidden = !set.showDate;
+  $("when").hidden = !set.showClock && !set.showDate;
+  $("hello").hidden = !set.showGreeting;
   let time = now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", second: set.seconds ? "2-digit" : undefined, hourCycle: set.clock24 ? "h23" : "h12" });
   if (!set.clock24) time = time.replace(/\s?[AP]M$/i, "");
   if ($("clock").textContent !== time) $("clock").textContent = time;
   const h = now.getHours();
   const part = h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
-  const hello = part + (set.name ? `, ${set.name}` : "");
+  const who = set.name || Cloud.me?.username || "";
+  const hello = part + (who ? `, ${who}` : "");
   const date = now.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
-  const line = [set.showGreeting && `${hello}.`, set.showDate && (set.showGreeting ? `It's ${date}.` : date)].filter(Boolean).join(" ");
-  if ($("hello").textContent !== line) $("hello").textContent = line;
+  if ($("today").textContent !== date) $("today").textContent = date;
+  if ($("hello").textContent !== hello) $("hello").textContent = hello;
 }
 setInterval(() => { if (!$("start").hidden) drawClock(); }, 1000);
+
+// ---------- quick search buttons under the search box ----------
+const QUICK = [
+  ["Google", "https://www.google.com/search?q=%s", "https://www.google.com/"],
+  ["DuckDuckGo", "https://duckduckgo.com/?q=%s", "https://duckduckgo.com/"],
+  ["YouTube", "https://www.youtube.com/results?search_query=%s", "https://www.youtube.com/"],
+  ["Wikipedia", "https://en.wikipedia.org/w/index.php?search=%s", "https://en.wikipedia.org/"],
+];
+function drawQuick() {
+  $("quick").hidden = !set.showSearch || !set.showQuick;
+  if ($("quick").childElementCount) return;
+  for (const [name, find, home] of QUICK) {
+    const b = Object.assign(document.createElement("button"), { type: "button", className: "chip", textContent: name, title: `Search ${name}` });
+    b.onclick = () => {
+      const text = $("startaddress").value.trim();
+      $("startaddress").value = "";
+      visit(text ? find.replace("%s", encodeURIComponent(text)) : home);
+    };
+    $("quick").append(b);
+  }
+}
+$("engmark").innerHTML = icon("search");
+
+// ---------- little pop-up cards (weather, notes, feedback) ----------
+const POPS = { weatherpill: "weather", notespill: "notes", fbfab: "fbbox" };
+function closePops(except) {
+  for (const [btn, box] of Object.entries(POPS)) {
+    if (btn === except) continue;
+    $(box).hidden = true;
+    $(btn).setAttribute("aria-expanded", "false");
+  }
+}
+function togglePop(btn) {
+  if (btn === "weatherpill" && !set.city) return pickCity();
+  const box = $(POPS[btn]);
+  const open = box.hidden;
+  closePops(btn);
+  box.hidden = !open;
+  $(btn).setAttribute("aria-expanded", open);
+  if (open) box.querySelector("textarea, button.plain, button")?.focus({ preventScroll: true });
+}
+for (const btn of Object.keys(POPS)) $(btn).onclick = () => togglePop(btn);
+document.addEventListener("pointerdown", (e) => { if (!e.target.closest?.(".dock")) closePops(); });
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || Object.values(POPS).every((id) => $(id).hidden)) return;
+  const btn = Object.keys(POPS).find((b) => !$(POPS[b]).hidden);
+  closePops();
+  $(btn)?.focus();
+});
+$("notespill").innerHTML = icon("note") + "<span>Notes</span>";
+$("fbfab").innerHTML = icon("chat") + "<span>Feedback</span>";
 
 // ---------- your sites ----------
 function drawTiles() {
@@ -181,9 +238,17 @@ async function loadWeather() {
   } catch { drawWeather("The weather did not load. It will try again soon."); }
 }
 setInterval(loadWeather, 5 * 60_000);
+function drawWeatherPill(text, art = "cloud") {
+  const pill = $("weatherpill");
+  pill.innerHTML = `<svg class="art" viewBox="0 0 40 40" aria-hidden="true">${SKY_ART[art] || SKY_ART.cloud}</svg>`;
+  pill.append(...text);
+}
 function drawWeather(problem = "") {
   const box = $("weather");
-  box.hidden = !set.showWeather;
+  $("weatherdock").hidden = !set.showWeather;
+  if (!set.showWeather) box.hidden = true;
+  if (!set.city) drawWeatherPill([Object.assign(document.createElement("span"), { textContent: "Pick your city for weather" })]);
+  else if (!weather || problem) drawWeatherPill([Object.assign(document.createElement("span"), { textContent: set.city.name })]);
   if (!set.city) {
     const b = Object.assign(document.createElement("button"), { className: "plain", textContent: "Pick your city" });
     b.onclick = pickCity;
@@ -200,7 +265,11 @@ function drawWeather(problem = "") {
   main.innerHTML = `<svg viewBox="0 0 40 40" aria-hidden="true">${SKY_ART[art]}</svg>`;
   main.append(Object.assign(document.createElement("strong"), { textContent: round(weather.now.temperature_2m) }));
   const p = Object.assign(document.createElement("p"), { textContent: `${kind[1]}, feels like ${round(weather.now.apparent_temperature)}. High ${round(weather.high)}, low ${round(weather.low)}.` });
-  box.replaceChildren(place, main, p);
+  const change = Object.assign(document.createElement("button"), { className: "plain", textContent: "Change city" });
+  change.onclick = pickCity;
+  box.replaceChildren(place, main, p, change);
+  const where = Object.assign(document.createElement("span"), { textContent: `${set.city.name}, ${kind[1].toLowerCase()}` });
+  drawWeatherPill([Object.assign(document.createElement("b"), { textContent: round(weather.now.temperature_2m) }), where], art);
 }
 async function pickCity() {
   const answer = await ask({
@@ -233,7 +302,9 @@ async function pickCity() {
 const FB_HINTS = { "Site not working": "Which site, and what happens when you open it?", Idea: "What would you like Lookout to do?", Problem: "What went wrong, and what were you doing?", Other: "Anything you want to tell the owner" };
 let fbKind = "Site not working";
 function drawFeedbackBox() {
-  $("fbbox").hidden = !(Cloud.me?.feedback && set.showFeedback);
+  const on = !!(Cloud.me?.feedback && set.showFeedback);
+  $("fbdock").hidden = !on;
+  if (!on) $("fbbox").hidden = true;
 }
 for (const b of document.querySelectorAll("#fbbox [data-kind]")) {
   b.onclick = () => {
@@ -263,16 +334,18 @@ $("fbform").onsubmit = async (e) => {
   finally { $("fbsend").disabled = false; $("fbsend").textContent = "Send to owner"; }
 };
 $("fbagain").onclick = () => { $("fbdone").hidden = true; $("fbform").hidden = false; $("fbtext").focus(); };
-$("fbhide").onclick = () => { set.showFeedback = false; drawFeedbackBox(); toast("Hidden. Bring it back in Settings, under Start page."); };
+$("fbhide").onclick = () => { closePops(); $("fbfab").focus(); };
 
 // ---------- notes ----------
 $("notepad").addEventListener("input", () => { profile.notes = $("notepad").value; Cloud.touch("profile", 2000); });
 
 function drawHome() {
-  $("start").className = set.layout;
+  $("start").className = set.startLayout;
   $("startgo").hidden = !set.showSearch;
-  $("notes").hidden = !set.showNotes;
+  $("notesdock").hidden = !set.showNotes;
+  if (!set.showNotes) $("notes").hidden = true;
   $("cards").hidden = !set.showNotes && !set.showWeather;
+  drawQuick();
   if (document.activeElement !== $("notepad")) $("notepad").value = profile.notes;
   drawClock();
   drawTiles();

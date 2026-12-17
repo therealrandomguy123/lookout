@@ -388,3 +388,101 @@ kbd { display: inline-block; min-width: 1.600rem; padding: .1rem .45rem; border-
 #sections .on svg { stroke: var(--accent); opacity: 1; }
 #menu { max-width: min(22rem, calc(100vw - 1rem)); }
 #menu button { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* =====================================================================
+   Nebula look (version 4): big search, quiet corners, soft glow.
+   Comes last so it wins over the older start-page rules above.
+   ===================================================================== */
+:root { --accent2: #e06bff; --grad: linear-gradient(100deg, var(--accent), var(--accent2)); }
+
+/* top bar */
+#tabbar { background: linear-gradient(rgb(var(--glass) / calc(var(--alpha) + .2)), rgb(var(--glass) / calc(var(--alpha) + .08))); }
+#bar { background: rgb(var(--glass) / calc(var(--alpha) + .08)); border-color: rgb(255 255 255 / .07); }
+.tab { border-radius: calc(var(--r) * .6) calc(var(--r) * .6) 0 0; }
+.tab.on { background: rgb(255 255 255 / .09); border-color: transparent; box-shadow: inset 0 -2px 0 var(--accent); }
+.side .tab, .compact .tab { border-radius: calc(var(--r) * .6); }
+.side .tab.on { box-shadow: inset 2px 0 0 var(--accent); }
+#address { background: rgb(255 255 255 / .06); border: 1px solid rgb(255 255 255 / .08); border-radius: calc(var(--r) * .7); }
+#address:focus { background: rgb(255 255 255 / .09); }
+
+/* layout */
+#start { display: block; padding: 0; }
+#hero { display: flex; flex-direction: column; align-items: center; text-align: center; width: min(48rem, 100% - 2.4rem); max-width: none; margin: 0 auto; padding: max(4.5rem, 14vh) 0 7rem; }
+#start.left #hero { align-items: flex-start; text-align: left; margin-left: clamp(1.200rem, 7vw, 7rem); }
+#start.left #quick, #start.left #tiles { justify-content: flex-start; }
+
+/* time, date and greeting */
+#when { display: flex; align-items: center; gap: .9rem; margin: 0; font-size: 1rem; color: var(--soft); text-shadow: 0 1px 10px rgb(0 0 0 / .8); font-variant-numeric: tabular-nums; }
+#clock { font: 500 1rem/1 Onest, system-ui, sans-serif; letter-spacing: 0; margin: 0; text-shadow: inherit; color: var(--ink); }
+#clock:not([hidden]) + #today:not([hidden])::before { content: ""; display: inline-block; width: .3rem; height: .3rem; margin-right: .9rem; border-radius: 50%; background: var(--accent); vertical-align: middle; }
+#hello { margin: .9rem 0 2rem; font: 500 clamp(2.100rem, 5.2cqw, 3.100rem)/1.150 Unbounded, sans-serif; letter-spacing: -.03em; text-wrap: balance;
+  background: linear-gradient(90deg, var(--ink), color-mix(in srgb, var(--accent) 40%, white) 55%, color-mix(in srgb, var(--accent2) 55%, white));
+  -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; filter: drop-shadow(0 2px 14px rgb(0 0 0 / .55)); }
+#when[hidden] + #hello { margin-top: 0; }
+
+/* the big search box */
+#startgo { align-items: center; gap: .9rem; width: 100%; height: 4.600rem; padding: 0 .55rem 0 1.250rem; border: 1px solid transparent; border-radius: calc(var(--r) * 1.250);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  background: linear-gradient(rgb(var(--glass) / .92), rgb(var(--glass) / .92)) padding-box, linear-gradient(100deg, var(--accent), var(--accent2) 55%, color-mix(in srgb, var(--accent) 50%, #7ab8ff)) border-box;
+  box-shadow: 0 0 0 6px rgb(from var(--accent) r g b / .08), 0 24px 70px rgb(from var(--accent) r g b / .3); }
+#startgo:focus-within { box-shadow: 0 0 0 6px rgb(from var(--accent) r g b / .2), 0 24px 70px rgb(from var(--accent) r g b / .42); border-color: transparent; }
+#engmark { flex: none; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: var(--grad); color: var(--on-accent); }
+#engmark svg { width: 1.050rem; height: 1.050rem; fill: none; stroke: currentColor; stroke-width: 2.200; stroke-linecap: round; }
+#startaddress { height: 100%; padding: 0 !important; font-size: 1.200rem; }
+#startaddress::placeholder { color: var(--soft); }
+#startgo .main { height: 3.400rem; padding: 0 1.600rem; border-radius: calc(var(--r) * .9); background: var(--grad); color: var(--on-accent); font-size: 1rem; font-weight: 650; }
+#startgo .main:hover { filter: brightness(1.08); }
+
+/* quick search buttons */
+#quick { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem; margin-top: 1rem; }
+#quick .chip { padding: .38rem .85rem; border-radius: 2rem; border: 1px solid rgb(255 255 255 / .08); background: rgb(var(--glass) / .55); color: var(--soft); font-size: .88rem; transition: background-color .14s ease, color .14s ease, border-color .14s ease; }
+#quick .chip:hover { color: var(--ink); background: rgb(var(--glass) / .85); border-color: rgb(from var(--accent) r g b / .5); }
+
+/* your sites */
+#tiles { justify-content: center; gap: 1.200rem 1.300rem; margin-top: 2.600rem; }
+#tiles .face, #tiles .face.glass { -webkit-backdrop-filter: none; backdrop-filter: none; border-radius: calc(var(--r) * 1.200); background: rgb(var(--glass) / .6); border: 1px solid rgb(255 255 255 / .09); box-shadow: none; }
+#tiles .tile:hover .face { background: rgb(from var(--accent) r g b / .18); border-color: rgb(from var(--accent) r g b / .65); box-shadow: 0 0 28px rgb(from var(--accent) r g b / .45); transform: translateY(-3px); }
+#tiles .add .face { border: 1.500px dashed rgb(255 255 255 / .25); background: rgb(var(--glass) / .35); }
+#tiles .label { color: var(--soft); text-shadow: 0 1px 8px rgb(0 0 0 / .8); }
+#notice:empty { display: none; }
+
+/* weather and notes, tucked in the bottom-left corner */
+#cards { position: absolute; left: 1.600rem; bottom: 1.500rem; display: flex; gap: .7rem; align-items: flex-end; z-index: 2; }
+#start.center #cards { flex: none; display: flex; grid-auto-flow: unset; text-align: left; }
+.dock { position: relative; }
+.pill { display: flex; align-items: center; gap: .6rem; height: 2.700rem; padding: 0 1rem; border-radius: calc(var(--r) * .8); border: 1px solid rgb(255 255 255 / .09); background: rgb(var(--glass) / .72); color: var(--soft); font-size: .93rem; white-space: nowrap; transition: background-color .14s ease, color .14s ease, border-color .14s ease; }
+.pill:hover, .pill[aria-expanded="true"] { color: var(--ink); background: rgb(var(--glass) / .95); border-color: rgb(from var(--accent) r g b / .45); }
+.pill b { color: var(--ink); font-weight: 650; }
+.pill svg { flex: none; width: 1.150rem; height: 1.150rem; fill: none; stroke: currentColor; stroke-width: 1.700; stroke-linecap: round; stroke-linejoin: round; }
+.pill svg.art { width: 1.500rem; height: 1.500rem; stroke-width: 2.400; }
+.pop { position: absolute; bottom: calc(100% + .6rem); left: 0; width: 19rem; -webkit-backdrop-filter: none; backdrop-filter: none; animation: pop .18s cubic-bezier(.2,.7,.3,1); }
+.pop[hidden] { display: none; }
+#notes.pop #notepad { height: 10rem; }
+#weather .plain { margin-top: .8rem; }
+@keyframes pop { from { opacity: 0; transform: translateY(6px) scale(.98); } }
+
+/* feedback button in the bottom-right corner */
+#fbdock { position: absolute; right: 1.600rem; bottom: 1.500rem; z-index: 2; }
+#fbfab { display: flex; align-items: center; gap: .55rem; height: 3.100rem; padding: 0 1.300rem 0 1.050rem; border: 0; border-radius: 2rem; background: var(--grad); color: var(--on-accent); font-weight: 650; font-size: .98rem; box-shadow: 0 10px 30px rgb(from var(--accent2) r g b / .45); transition: transform .14s ease, filter .14s ease; }
+#fbfab:hover { transform: translateY(-2px); filter: brightness(1.08); }
+#fbfab svg { width: 1.150rem; height: 1.150rem; fill: none; stroke: currentColor; stroke-width: 1.900; stroke-linecap: round; stroke-linejoin: round; }
+#fbbox.pop { left: auto; right: 0; width: min(27rem, calc(100vw - 2rem)); margin: 0; background-image: none; }
+
+/* phones and small windows: corners go back into the page flow */
+@media (max-width: 720px), (max-height: 560px) {
+  #hero { padding: 2.400rem 0 1.500rem; }
+  #hello { margin-bottom: 1.400rem; }
+  #startgo { height: 3.800rem; padding-left: .9rem; }
+  #startgo .main { height: 2.900rem; padding: 0 1rem; }
+  #cards { position: static; justify-content: center; flex-wrap: wrap; padding: 0 1.200rem 1.200rem; }
+  #fbdock { position: static; display: flex; justify-content: center; padding-bottom: 2rem; }
+  #fbdock[hidden] { display: none; }
+  #fbbox.pop { right: auto; left: 50%; translate: -50% 0; }
+}
+@media (max-width: 720px) {
+  #engmark { display: none; }
+  #quick .chip { font-size: .85rem; }
+}
+@media (prefers-reduced-motion: reduce) { .pop { animation: none; } }
+.main { background: var(--grad); color: var(--on-accent); }
+.main:hover { filter: brightness(1.08); }
