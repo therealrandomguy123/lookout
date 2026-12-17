@@ -41,7 +41,7 @@ export function ready() {
   return starting;
 }
 
-const nameKey = (username) => username.normalize("NFKC").toLowerCase();
+export const nameKey = (username) => String(username).normalize("NFKC").trim().toLowerCase();
 const hash = (text, salt) =>
   new Promise((done, fail) => crypto.scrypt(text, salt, 32, (e, key) => (e ? fail(e) : done(key))));
 async function makeAuth(proof) {
@@ -53,22 +53,24 @@ async function checkAuth(stored, proof) {
   return crypto.timingSafeEqual(want, await hash(proof, salt));
 }
 
-export async function signupOpen() {
-  if (process.env.LOCK_SIGNUPS === "true") {
-    return (await q("select 1 from users limit 1")).rowCount === 0;
-  }
-  return true; // open to anyone
-}
-// Open sign-up by default; set LOCK_SIGNUPS=true to allow only the first account.
-export async function createUser({ username, salt, proof, lockedKey }) {
+export const userCount = async () => Number((await q("select count(*)::int as n from users")).rows[0].n);
+export const hasUser = async (username) => (await q("select 1 from users where name_key = $1", [nameKey(username)])).rowCount > 0;
+// rules: { owner } only lets that one username in; { max } caps the number of accounts;
+// { lock } allows only the very first account.
+export async function createUser({ username, salt, proof, lockedKey }, rules = {}) {
   const auth = await makeAuth(proof);
   const db = await pool.connect();
   try {
     await db.query("begin");
     await db.query("lock table users in exclusive mode");
-    if (process.env.LOCK_SIGNUPS === "true" && (await db.query("select 1 from users limit 1")).rowCount) {
+    const count = Number((await db.query("select count(*)::int as n from users")).rows[0].n);
+    const refuse =
+      (rules.owner && nameKey(username) !== nameKey(rules.owner) && "closed") ||
+      (rules.lock && count > 0 && "closed") ||
+      (rules.max && count >= rules.max && "full");
+    if (refuse) {
       await db.query("rollback");
-      return { closed: true };
+      return { [refuse]: true };
     }
     const made = await db.query(
       `insert into users (username, name_key, salt, auth, locked_key) values ($1,$2,$3,$4,$5)

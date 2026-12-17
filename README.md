@@ -35,12 +35,24 @@ If you ran the first version, you can delete the old `PASSWORD` variable. It is 
 - Your saves are locked with your password inside your browser before they are sent. If you forget the password, nobody can recover them.
 - Most websites keep you signed in through cookies and local storage, and those are saved. A few keep sign-ins in other places, so they will ask again on a new device.
 - After 15 quiet minutes a free Render site goes to sleep. The next visit takes about a minute.
-- Some sites block visitors who come through a server.
+- Some sites block visitors who come through a server. YouTube asks you to sign in before videos play, because it blocks server and VPN addresses. Sites behind Cloudflare checks can do the same.
+- If a site keeps loading or disconnects, switch the connection engine in Settings, under Web pages.
 - Pages run inside this site, so it is less secure than a normal browser. Do not use it for banking, email or anything important.
 
-## Sign-ups
+## Two versions: yours and your friends'
 
-Anyone who opens your site can make an account. To lock it to just yourself, add an environment variable in Render named `LOCK_SIGNUPS` with the value `true` — then only the first (your) account can be made.
+The same files run as either version. Which one it becomes depends on one setting in Render.
+
+**Your private copy.** In Render, add an environment variable named `OWNER_USERNAME` with your username (for example `CC`). Only that account can sign up or sign in. Every other account is shut out, and you get no connection limits.
+
+**The friends' copy.** Make a second web service from the same GitHub repository, with its own `DATABASE_URL`, and without `OWNER_USERNAME`. Anyone can sign up. Each person gets fair-use limits so one person can't hog it.
+
+For real priority, put the friends' copy on a separate Render account, with its own Neon project. On a single Render account both copies share the free monthly hours and bandwidth, so heavy use by friends could get your copy suspended too.
+
+Optional settings for the friends' copy:
+- `MAX_ACCOUNTS`: most accounts allowed (default 50).
+- `TUNNELS_PER_PERSON`: most open connections per person (default 6).
+- `LOCK_SIGNUPS` set to `true`: only the first account can be made.
 
 ## A backup launcher
 

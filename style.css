@@ -1,5 +1,5 @@
-@font-face { font-family: Unbounded; src: url(/font-display.woff2) format("woff2"); font-weight: 200 900; font-display: swap; }
-@font-face { font-family: Onest; src: url(/font-text.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: Unbounded; src: url(/font-display.woff2?v=__V__) format("woff2"); font-weight: 200 900; font-display: swap; }
+@font-face { font-family: Onest; src: url(/font-text.woff2?v=__V__) format("woff2"); font-weight: 100 900; font-display: swap; }
 
 :root {
   --accent: #a97bff; --on-accent: #120a22; --glass: 36 20 74; --ink: #f1ebff; --soft: #b9abdd; --deep: #07040f;

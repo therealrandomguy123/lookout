@@ -51,6 +51,8 @@ const SECTIONS = [
     toggle("dark", "Dark pages", "Turns light pages dark. Some pages may look odd."),
     range("zoom", "Zoom", 50, 200, "%", 5), toggle("siteZoom", "Remember zoom for each site"),
     toggle("blockAds", "Block common ads and trackers", "Turn this off if a page does not work."), toggle("blockPopups", "Block pop-ups you did not click"),
+    choice("transport", "Connection engine", [["epoxy", "Epoxy (faster)"], ["libcurl", "libcurl (fallback)"]], "If a site keeps loading forever or disconnecting, try the other one."),
+    toggle("realPopups", "Sign-in windows open as real pop-ups", "Needed for buttons like \u201cSign in with Google\u201d."),
   ]],
   ["Keyboard", [toggle("keysOn", "Use keyboard shortcuts", "Alt+1 to Alt+9 also jump to a tab."), { type: "keys" }]],
   ["Privacy", [
@@ -194,6 +196,7 @@ function drawItem(item) {
     applySettings();
     if (item.key === "dark") tabs.forEach(shade);
     if (item.key === "historyDays") trimHistory();
+    if (item.key === "transport") switchTransport(value);
     if (item.key === "saveSites") value ? Cloud.checkSites() : Cloud.upload("sites", { cookies: "{}", storage: {} }).then(() => { Cloud.siteHash = ""; }).catch(() => {});
     if (redraw) refreshSettings();
   };

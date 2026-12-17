@@ -5,6 +5,54 @@ let current = null; // the tab you are using
 let split = null; // { a, b, ratio } while two tabs share the screen
 let failed = "";
 let blocked = 0;
+const BUILD = document.querySelector('meta[name="build"]')?.content || "";
+const V = (p) => (BUILD ? `${p}?v=${BUILD}` : p);
+const WISP = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/wisp/`;
+
+// ---------- connection engines ----------
+// Both encrypt end to end in your browser. Epoxy is usually faster; libcurl is a fallback.
+const TRANSPORTS = {
+  epoxy: { src: "/epoxy.js", make: () => new EpoxyTransport.default({ wisp: WISP }) },
+  libcurl: { src: "/libcurl.js", make: () => new LibcurlTransport.LibcurlClient({ wisp: WISP, connections: [80, 60, 10] }) },
+};
+function loadScript(src) {
+  return new Promise((done, fail) => {
+    const tag = Object.assign(document.createElement("script"), { src, async: true });
+    tag.onload = done;
+    tag.onerror = () => fail(new Error("Could not load " + src));
+    document.head.append(tag);
+  });
+}
+async function makeTransport(name) {
+  const t = TRANSPORTS[name] || TRANSPORTS.epoxy;
+  t.loading ??= loadScript(V(t.src));
+  await t.loading;
+  const transport = t.make();
+  if (!transport.ready) await transport.init();
+  return transport;
+}
+async function switchTransport(name) {
+  if (!controller) return;
+  try {
+    controller.setTransport(await makeTransport(name));
+    for (const t of tabs) if (t.frame && t.url) load(t, t.url, t.at);
+    toast("Connection engine changed");
+  } catch (e) {
+    console.warn(e);
+    toast("That engine could not start. Try the other one.");
+  }
+}
+
+// Sign-in windows ("Sign in with Google" and similar) need to be real pop-ups,
+// because they report back to the page that opened them.
+const SIGNIN_HOSTS = /(^|\.)(accounts\.google\.com|appleid\.apple\.com|login\.microsoftonline\.com|login\.live\.com|id\.twitch\.tv|auth0\.com|okta\.com)$/i;
+function isSignIn(href) {
+  try {
+    const u = new URL(href);
+    return SIGNIN_HOSTS.test(u.hostname) || /^(accounts|login|auth|signin|sso|id)\./i.test(u.hostname) ||
+      /\/(oauth2?|authorize|sso|signin|sign-in|sign_in|login)(\/|$|\?)/i.test(u.pathname);
+  } catch { return false; }
+}
 const tabs = [];
 const closed = [];
 
@@ -197,12 +245,20 @@ function makeFrame(tab) {
   Tap.tap(frame.hooks.init.post, ({ window: win, client, isTopLevel }) => {
     const inside = (href) => { try { return new URL(href, client.url).href; } catch { return null; } };
     let clickedAt = 0; // a real click or key press inside this page
-    // Links and pop-ups that ask for a new window open as a tab here.
-    win.open = (href) => {
+    // Links and pop-ups that ask for a new window open as a tab here,
+    // except sign-in windows, which open as real pop-ups so they can report back.
+    const realOpen = win.open;
+    win.open = (href, target, features) => {
       const url = href ? inside(String(href)) : null;
       if (!url || !/^https?:/.test(url)) return null;
-      if (set.blockPopups && Date.now() - clickedAt > 2000) toast("Blocked a pop-up");
-      else newTab(url, { after: tab, behind: set.linksBehind });
+      if (set.blockPopups && Date.now() - clickedAt > 2000) {
+        toast("Blocked a pop-up");
+        return null;
+      }
+      if (set.realPopups && (isSignIn(url) || (features && /width|height|popup/i.test(String(features))))) {
+        return realOpen.call(win, href, target, features);
+      }
+      newTab(url, { after: tab, behind: set.linksBehind });
       return null;
     };
     win.document.addEventListener("click", (e) => {
@@ -640,9 +696,13 @@ Sky.start($("sky"), { spot: [0.72, 0.38] });
       setTimeout(done, 3000);
     });
   }
+  let transport;
+  try { transport = await makeTransport(set.transport); }
+  catch (e) { console.warn(e); transport = await makeTransport(set.transport === "libcurl" ? "epoxy" : "libcurl"); }
   const engine = new $scramjetController.Controller({
     serviceworker: navigator.serviceWorker.controller || reg.active,
-    transport: new LibcurlTransport.LibcurlClient({ wisp: `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/wisp/` }),
+    transport,
+    config: { scramjetPath: V("/scramjet/scramjet.js"), injectPath: V("/controller/controller.inject.js"), wasmPath: V("/scramjet/scramjet.wasm") },
   });
   await engine.wait();
   await Cloud.startSites(engine);

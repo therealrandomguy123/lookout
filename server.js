@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import dns from "node:dns/promises";
+import zlib from "node:zlib";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { server as wisp, logging } from "@mercuryworkshop/wisp-js/server";
@@ -23,6 +24,21 @@ const pkgDir = (name) => {
 const PORT = Number(process.env.PORT) || 3000;
 const STAY_SIGNED_IN_DAYS = 60;
 
+// ---------- which version this is ----------
+// OWNER_USERNAME set: a private copy that only that one account can use, with no limits.
+// Not set: an open copy anyone can sign up to, with fair-use limits per person.
+const OWNER = (process.env.OWNER_USERNAME || "").trim();
+const PRIVATE = OWNER.length > 0;
+const isOwner = (name) => !PRIVATE || store.nameKey(name) === store.nameKey(OWNER);
+const MAX_ACCOUNTS = Number(process.env.MAX_ACCOUNTS) || 50;
+const TUNNELS_PER_PERSON = Number(process.env.TUNNELS_PER_PERSON) || 6;
+const signupRules = () => PRIVATE ? { owner: OWNER } : process.env.LOCK_SIGNUPS === "true" ? { lock: true } : { max: MAX_ACCOUNTS };
+async function signupOpen() {
+  if (PRIVATE) return !(await store.hasUser(OWNER));
+  const count = await store.userCount();
+  return process.env.LOCK_SIGNUPS === "true" ? count === 0 : count < MAX_ACCOUNTS;
+}
+
 // ---------- limits on what the traffic tunnel may reach ----------
 logging.set_level(logging.ERROR); // never write visited sites to the log
 Object.assign(wisp.options, {
@@ -31,7 +47,8 @@ Object.assign(wisp.options, {
   allow_loopback_ips: false,
   port_whitelist: [80, 443, 8080, 8443],
   hostname_blacklist: [/:/], // raw IPv6 addresses
-  stream_limit_total: 256,
+  stream_limit_total: PRIVATE ? 1024 : 160,
+  send_buffer_size: PRIVATE ? 256 : 128,
   dns_method: async (host) => (await dns.lookup(host, { family: 4 })).address,
 });
 export const tunnelOptions = wisp.options;
@@ -62,6 +79,7 @@ async function whoIs(req) {
     known.set(id, { username: row.username, session_version: row.session_version });
   }
   const user = known.get(id);
+  if (!isOwner(user.username)) return null;
   return user.session_version === Number(m[3]) ? { id, username: user.username } : null;
 }
 
@@ -103,15 +121,62 @@ const privateFiles = {
   "/controller/controller.inject.js": engine("scramjet-controller", "controller.inject.js"),
   "/controller/controller.sw.js": engine("scramjet-controller", "controller.sw.js"),
   "/libcurl.js": engine("libcurl-transport", "index.js"),
+  "/epoxy.js": engine("epoxy-transport", "index.js"),
 };
-const etags = new Map();
-function sendFile(req, res, file) {
-  if (!etags.has(file)) etags.set(file, `"${crypto.createHash("sha1").update(fs.readFileSync(file)).digest("base64url")}"`);
-  const headers = { "Content-Type": types[path.extname(file)], "Cache-Control": "no-cache", ETag: etags.get(file) };
-  if (req.headers["if-none-match"] === headers.ETag) return res.writeHead(304, headers).end();
-  res.writeHead(200, headers);
-  fs.createReadStream(file).pipe(res);
+// Every file is read once. Its build number goes into the page's links (?v=...), so the
+// browser can keep a copy for a year and only fetch again after an update.
+const assets = new Map();
+const TEMPLATED = new Set([".html", ".css"]);
+const COMPRESS = new Set([".html", ".css", ".js", ".svg", ".wasm"]);
+const allFiles = [...new Set([...Object.values(publicFiles), ...Object.values(privateFiles), local("index.html"), local("login.html")])];
+export const BUILD = (() => {
+  const h = crypto.createHash("sha1");
+  for (const f of allFiles.sort()) h.update(fs.readFileSync(f));
+  return h.digest("base64url").slice(0, 10);
+})();
+function asset(file) {
+  let a = assets.get(file);
+  if (!a) {
+    const ext = path.extname(file);
+    let body = fs.readFileSync(file);
+    if (TEMPLATED.has(ext)) body = Buffer.from(body.toString("utf8").replaceAll("__V__", BUILD));
+    a = { body, ext, etag: crypto.createHash("sha1").update(body).digest("base64url").slice(0, 16) };
+    assets.set(file, a);
+  }
+  return a;
 }
+function squeeze(a, kind) {
+  const key = kind === "br" ? "br" : "gz";
+  a[key] ??= new Promise((done) => {
+    const finish = (e, out) => done(e ? null : out);
+    if (kind === "br") zlib.brotliCompress(a.body, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: a.body.length } }, finish);
+    else zlib.gzip(a.body, { level: 9 }, finish);
+  });
+  return a[key];
+}
+async function sendFile(req, res, file, isPrivate = false) {
+  const a = asset(file);
+  const versioned = new URL(req.url, "http://x").searchParams.get("v") === BUILD;
+  const accept = String(req.headers["accept-encoding"] || "");
+  const kind = !COMPRESS.has(a.ext) ? "" : /\bbr\b/.test(accept) ? "br" : /\bgzip\b/.test(accept) ? "gzip" : "";
+  let body = a.body;
+  if (kind) body = (await squeeze(a, kind)) || a.body;
+  const encoded = body !== a.body;
+  const etag = `"${a.etag}${encoded ? "-" + kind : ""}"`;
+  const headers = {
+    "Content-Type": types[a.ext] || "application/octet-stream",
+    "Cache-Control": versioned ? `${isPrivate ? "private" : "public"}, max-age=31536000, immutable` : "no-cache",
+    ETag: etag,
+    Vary: "Accept-Encoding",
+  };
+  if (encoded) headers["Content-Encoding"] = kind;
+  if (req.headers["if-none-match"] === etag) return res.writeHead(304, headers).end();
+  headers["Content-Length"] = body.length;
+  res.writeHead(200, headers);
+  res.end(req.method === "HEAD" ? undefined : body);
+}
+// Warm the compressed copies in the background so the first visitor doesn't wait.
+setTimeout(() => { for (const f of allFiles) { const a = asset(f); if (COMPRESS.has(a.ext)) { squeeze(a, "br"); squeeze(a, "gzip"); } } }, 50).unref?.();
 
 // ---------- account requests ----------
 class Problem extends Error {
@@ -153,15 +218,16 @@ async function api(req, res, url) {
   const route = `${req.method} ${url.pathname}`;
   if (req.method !== "GET" && !sameSite(req)) throw new Problem(403, "That request came from another site.");
 
-  if (route === "GET /api/state") return send({ ready: true, signupOpen: await store.signupOpen() });
+  if (route === "GET /api/state") return send({ ready: true, signupOpen: await signupOpen(), private: PRIVATE });
   if (route === "POST /api/salt") return send({ salt: await store.saltFor(String((await readJson(req)).username || "").slice(0, 60)) });
   if (route === "POST /api/signup") {
     if (tooMany(req)) throw new Problem(429, "Too many tries. Wait 15 minutes, then try again.");
     const b = await readJson(req);
     const username = String(b.username || "").trim();
     if (username.length < 2 || username.length > 30) throw new Problem(400, "Pick a username between 2 and 30 characters.");
-    const made = await store.createUser({ username, salt: code(b.salt), proof: code(b.proof), lockedKey: code(b.lockedKey) });
-    if (made.closed) throw new Problem(403, "Sign-up is closed on this site.");
+    const made = await store.createUser({ username, salt: code(b.salt), proof: code(b.proof), lockedKey: code(b.lockedKey) }, signupRules());
+    if (made.closed) throw new Problem(403, PRIVATE ? "This Lookout is private." : "Sign-up is closed on this site.");
+    if (made.full) throw new Problem(403, "This Lookout is full. Ask the owner for a spot.");
     if (made.taken) throw new Problem(409, "That username is taken.");
     startSession(req, res, made);
     return send({ id: made.id });
@@ -169,7 +235,8 @@ async function api(req, res, url) {
   if (route === "POST /api/login") {
     if (tooMany(req)) throw new Problem(429, "Too many tries. Wait 15 minutes, then try again.");
     const b = await readJson(req);
-    const user = await store.checkUser(String(b.username || "").trim().slice(0, 60), code(b.proof));
+    const name = String(b.username || "").trim().slice(0, 60);
+    const user = isOwner(name) ? await store.checkUser(name, code(b.proof)) : null;
     if (!user) {
       countTry(req);
       throw new Problem(401, "That username or password is not right.");
@@ -247,7 +314,7 @@ async function handle(req, res) {
   const me = await whoIs(req).catch(() => null);
   if (url.pathname === "/") return sendFile(req, res, local(me ? "index.html" : "login.html"));
   if (!me) return res.writeHead(401, { "Content-Type": "text/plain" }).end("Sign in first.");
-  if (privateFiles[url.pathname]) return sendFile(req, res, privateFiles[url.pathname]);
+  if (privateFiles[url.pathname]) return sendFile(req, res, privateFiles[url.pathname], true);
   res.writeHead(404, { "Content-Type": "text/plain" }).end("Nothing here.");
 }
 
@@ -259,16 +326,25 @@ export const server = http.createServer((req, res) => {
 });
 
 // The traffic tunnel. Only a signed-in visitor on this same site may open it.
+const tunnels = new Map(); // open tunnels per person
 server.on("upgrade", async (req, socket, head) => {
   socket.on("error", () => {});
-  const ok = req.url === "/wisp/" && sameSite(req) && (await whoIs(req).catch(() => null));
-  if (!ok) return socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+  const me = req.url === "/wisp/" && sameSite(req) ? await whoIs(req).catch(() => null) : null;
+  if (!me) return socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+  const open = tunnels.get(me.id) || 0;
+  if (!PRIVATE && open >= TUNNELS_PER_PERSON) return socket.end("HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n");
+  tunnels.set(me.id, open + 1);
+  socket.once("close", () => {
+    const left = (tunnels.get(me.id) || 1) - 1;
+    if (left > 0) tunnels.set(me.id, left);
+    else tunnels.delete(me.id);
+  });
   wisp.routeRequest(req, socket, head);
 });
 
 if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
   server.listen(PORT, "0.0.0.0", () => {
-    console.log(`Running on port ${PORT}`);
+    console.log(`Running on port ${PORT} as ${PRIVATE ? `a private copy for ${OWNER}` : "an open copy"}`);
     if (!store.configured) console.log("No database yet. Add an environment variable named DATABASE_URL.");
   });
 }

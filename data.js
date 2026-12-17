@@ -23,7 +23,7 @@ const DEFAULTS = {
   layout: "left", showClock: true, clock24: false, seconds: false, showDate: true, showGreeting: true, name: "", showSearch: true,
   showTiles: true, tileSize: "m", tileLabels: true, showWeather: true, city: null, unit: "f", showNotes: true,
   startup: "restore", homePage: "", engine: "ddg", customEngine: "", newTabNext: false, linksBehind: false, confirmClose: true, suggest: true,
-  zoom: 100, siteZoom: true, dark: false, blockAds: true, blockPopups: true,
+  zoom: 100, siteZoom: true, dark: false, blockAds: true, blockPopups: true, realPopups: true, transport: "epoxy",
   keepHistory: true, historyDays: 90, saveSites: true, wipeOnSignOut: true, keysOn: true,
 };
 const ACTIONS = {

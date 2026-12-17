@@ -1,6 +1,6 @@
 {
   "name": "lookout",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -13,6 +13,7 @@
   "dependencies": {
     "@fontsource-variable/onest": "5.3.2",
     "@fontsource-variable/unbounded": "5.3.1",
+    "@mercuryworkshop/epoxy-transport": "3.0.2",
     "@mercuryworkshop/libcurl-transport": "2.0.6",
     "@mercuryworkshop/scramjet": "2.1.0",
     "@mercuryworkshop/scramjet-controller": "0.1.0",
