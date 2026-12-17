@@ -66,6 +66,19 @@ The panel never shows which websites people visit, and it can't read anyone's sa
 
 People on the friends' site can send you feedback from the Feedback button in the bottom-right corner of the start page (or Settings → Account → Send feedback). They pick what it's about (site not working, idea, problem, other), and it shows up in the panel under the Friends' site tab with that label. Anyone who doesn't want the button can turn it off in Settings → Start page → Feedback button.
 
+## Chat
+
+The friends' site has a chat built in, like a small Discord server. Everyone with an account is in it automatically. Open it with the chat button on the toolbar, the Chat button on the start page, or Alt+C. It opens as its own tab (lookout://chat).
+
+- Channels: announcements and rules (only admins can post), general, off-topic, gaming, site-help and suggestions. You and your admins can add, edit, reorder and delete channels, set a topic, turn on slow mode, or make a channel read-only.
+- Group chats: anyone can start one and add up to 10 people. Picking one person makes a private chat.
+- Replies, emoji reactions, editing (press the up arrow), deleting, @mentions, typing and who's online.
+- Roles: Owner (you), Admin, Mod and Member, each with its own color. Click someone's name to change their role, time them out, or ban them from the chat.
+- Reports: anyone can report a message. You and your mods see them under Reports in the chat and can delete the message, time the person out, or dismiss it.
+- Blocking: anyone can block someone. Their messages get hidden, and they can't add you to group chats.
+
+You join from your private site as the owner. Your private site passes you through to the friends' site, so FRIENDS_SITE and ADMIN_KEY need to be set (the same ones the admin panel uses). Messages are saved in the friends' site database (the newest 5,000 per channel or group chat).
+
 ## Handy extras
 
 - The buttons under the start-page search box search Google, DuckDuckGo, YouTube or Wikipedia directly.

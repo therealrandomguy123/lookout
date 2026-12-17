@@ -11,6 +11,8 @@ import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { server as wisp, logging } from "@mercuryworkshop/wisp-js/server";
 import * as store from "./store.js";
+import { WebSocketServer, WebSocket } from "ws";
+import { makeChat } from "./chatd.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -41,6 +43,9 @@ const FRIENDS_SITE = (() => {
   try { const u = new URL(process.env.FRIENDS_SITE || ""); return /^https?:$/.test(u.protocol) ? u.origin : ""; } catch { return ""; }
 })();
 const startedAt = Date.now();
+// The chat lives on the open site. The private site passes the owner through to it.
+const chat = !PRIVATE && store.configured ? makeChat({ query: store.query }) : null;
+const chatOn = () => !!chat || (PRIVATE && !!FRIENDS_SITE && ADMIN_KEY.length >= 16);
 let admin = {};
 let adminLoading = null;
 async function ready() {
@@ -143,7 +148,7 @@ const publicFiles = {
   "/go": local("blank.html"),
 };
 const privateFiles = {
-  "/data.js": local("data.js"), "/app.js": local("app.js"), "/home.js": local("home.js"), "/panels.js": local("panels.js"),
+  "/data.js": local("data.js"), "/app.js": local("app.js"), "/chat.js": local("chat.js"), "/chat.css": local("chat.css"), "/home.js": local("home.js"), "/panels.js": local("panels.js"),
   "/sw.js": local("sw.js"),
   "/scramjet/scramjet.js": engine("scramjet", "scramjet.js"),
   "/scramjet/scramjet.wasm": engine("scramjet", "scramjet.wasm"),
@@ -158,7 +163,7 @@ const privateFiles = {
 const assets = new Map();
 const TEMPLATED = new Set([".html", ".css"]);
 const COMPRESS = new Set([".html", ".css", ".js", ".svg", ".wasm"]);
-const allFiles = [...new Set([...Object.values(publicFiles), ...Object.values(privateFiles), local("index.html"), local("login.html"), local("admin.html"), local("admin.js")])];
+const allFiles = [...new Set([...Object.values(publicFiles), ...Object.values(privateFiles), local("index.html"), local("login.html"), local("admin.html"), local("admin.js"), local("chat.html")])];
 export const BUILD = (() => {
   const h = crypto.createHash("sha1");
   for (const f of allFiles.sort()) h.update(fs.readFileSync(f));
@@ -304,7 +309,7 @@ async function api(req, res, url) {
   const me = await whoIs(req);
   if (!me) throw new Problem(401, "Sign in first.");
   if (route === "GET /api/me") {
-    return send({ id: me.id, username: me.username, versions: await store.versions(me.id), blocked: (admin.blocked || []).filter(validHost), admin: PRIVATE && isOwner(me.username), feedback: !PRIVATE });
+    return send({ id: me.id, username: me.username, versions: await store.versions(me.id), blocked: (admin.blocked || []).filter(validHost), admin: PRIVATE && isOwner(me.username), feedback: !PRIVATE, chat: chatOn() });
   }
   if (route === "POST /api/signout-all") {
     await store.endSessions(me.id);
@@ -322,6 +327,7 @@ async function api(req, res, url) {
     known.delete(me.id);
     if (route === "POST /api/delete") {
       await store.deleteUser(me.id);
+      await chat?.forget(me.id).catch(() => {});
       res.setHeader("Set-Cookie", cookie(req, "", 0));
       return send({});
     }
@@ -433,6 +439,8 @@ async function adminApi(req, res, url, send) {
     if (!target) throw new Problem(404, "That account doesn't exist anymore.");
     if (PRIVATE && isOwner(target.username) && userAction !== "limit") throw new Problem(400, "You can't do that to your own account.");
     if (userAction === "kick") await kick(id);
+    if (["kick", "ban"].includes(userAction)) chat?.kick(id);
+    if (userAction === "delete") await chat?.forget(id).catch(() => {});
     if (userAction === "ban") {
       admin.banned = [...new Set([...(admin.banned || []), store.nameKey(target.username)])];
       await saveAdmin();
@@ -526,7 +534,12 @@ async function handle(req, res) {
     if (!PRIVATE || !me || !isOwner(me.username)) return res.writeHead(404, { "Content-Type": "text/plain" }).end("Nothing here.");
     return sendFile(req, res, local(url.pathname === "/admin" ? "admin.html" : "admin.js"), true);
   }
+  if (!me && url.pathname === "/chat") return res.writeHead(302, { Location: "/" }).end();
   if (!me) return res.writeHead(401, { "Content-Type": "text/plain" }).end("Sign in first.");
+  if (url.pathname === "/chat") {
+    if (!chatOn()) return res.writeHead(404, { "Content-Type": "text/plain" }).end("The chat isn't set up on this Lookout.");
+    return sendFile(req, res, local("chat.html"), true);
+  }
   if (privateFiles[url.pathname]) return sendFile(req, res, privateFiles[url.pathname], true);
   res.writeHead(404, { "Content-Type": "text/plain" }).end("Nothing here.");
 }
@@ -541,6 +554,7 @@ export const server = http.createServer((req, res) => {
 // The traffic tunnel. Only a signed-in visitor on this same site may open it.
 server.on("upgrade", async (req, socket, head) => {
   socket.on("error", () => {});
+  if (req.url === "/chat/ws") return chatUpgrade(req, socket, head).catch(() => socket.destroy());
   const me = req.url === "/wisp/" && sameSite(req) ? await whoIs(req).catch(() => null) : null;
   if (!me || maintenanceText()) return socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
   const set = live.get(me.id) || new Set();
@@ -556,6 +570,38 @@ server.on("upgrade", async (req, socket, head) => {
   });
   wisp.routeRequest(req, socket, head);
 });
+
+// ---------- chat connections ----------
+const refuse = (socket, code = "403 Forbidden") => socket.end(`HTTP/1.1 ${code}\r\nConnection: close\r\n\r\n`);
+const bridge = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
+async function chatUpgrade(req, socket, head) {
+  if (chat) {
+    const byKey = ADMIN_KEY.length >= 16 && same(keyHash(req.headers["x-admin-key"] || ""), keyHash(ADMIN_KEY));
+    if (byKey) return chat.upgrade(req, socket, head, 0, String(req.headers["x-owner-name"] || "Owner"));
+    const me = sameSite(req) ? await whoIs(req).catch(() => null) : null;
+    if (!me || maintenanceText()) return refuse(socket);
+    return chat.upgrade(req, socket, head, me.id);
+  }
+  // Private site: pass the owner's connection through to the friends' site.
+  const me = PRIVATE && sameSite(req) ? await whoIs(req).catch(() => null) : null;
+  if (!me || !isOwner(me.username) || !chatOn()) return refuse(socket);
+  bridge.handleUpgrade(req, socket, head, (browser) => {
+    browser.on("error", () => {});
+    const up = new WebSocket(FRIENDS_SITE.replace(/^http/, "ws") + "/chat/ws", {
+      headers: { "X-Admin-Key": ADMIN_KEY, "X-Owner-Name": OWNER }, handshakeTimeout: 60_000, maxPayload: 4 * 1024 * 1024,
+    });
+    const waiting = [];
+    up.on("error", () => {});
+    up.on("open", () => { for (const m of waiting.splice(0)) up.send(m); });
+    up.on("message", (data) => { if (browser.readyState === 1) browser.send(data.toString()); });
+    up.on("close", (code) => { if (browser.readyState <= 1) browser.close(code === 4003 ? 4003 : 4004, "friends site closed"); });
+    browser.on("message", (data) => {
+      if (up.readyState === 1) up.send(data.toString());
+      else if (waiting.length < 50) waiting.push(data.toString());
+    });
+    browser.on("close", () => up.terminate());
+  });
+}
 
 if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
   server.listen(PORT, "0.0.0.0", () => {

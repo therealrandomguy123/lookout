@@ -301,6 +301,13 @@ async function pickCity() {
 // ---------- feedback box (friends' site only) ----------
 const FB_HINTS = { "Site not working": "Which site, and what happens when you open it?", Idea: "What would you like Lookout to do?", Problem: "What went wrong, and what were you doing?", Other: "Anything you want to tell the owner" };
 let fbKind = "Site not working";
+function drawChatButton() {
+  const on = !!(Cloud.me?.chat && set.showChat);
+  $("chatbtn").hidden = !on;
+  $("chatdock").hidden = !on;
+}
+$("chatpill").innerHTML = icon("chat") + "<span>Chat</span>";
+$("chatpill").onclick = () => openChat();
 function drawFeedbackBox() {
   const on = !!(Cloud.me?.feedback && set.showFeedback);
   $("fbdock").hidden = !on;
@@ -344,11 +351,12 @@ function drawHome() {
   $("startgo").hidden = !set.showSearch;
   $("notesdock").hidden = !set.showNotes;
   if (!set.showNotes) $("notes").hidden = true;
-  $("cards").hidden = !set.showNotes && !set.showWeather;
+  $("cards").hidden = !set.showNotes && !set.showWeather && !(Cloud.me?.chat && set.showChat);
   drawQuick();
   if (document.activeElement !== $("notepad")) $("notepad").value = profile.notes;
   drawClock();
   drawTiles();
   drawFeedbackBox();
+  drawChatButton();
   loadWeather();
 }

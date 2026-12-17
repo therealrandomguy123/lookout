@@ -18,6 +18,7 @@ if (configured) {
   pool.on("error", () => {}); // the free database closes idle connections
 }
 const q = (text, values) => pool.query(text, values);
+export const query = q; // for the chat, which keeps its own tables
 
 let starting;
 export let secret; // signs the sign-in cookies

@@ -181,12 +181,12 @@ function select(tab) {
 }
 // Tabs brought back from last time only load once you look at them.
 function wakeTab(tab) {
-  if (tab.url && !tab.frame && controller) load(tab, tab.url, tab.at);
+  if (tab.url && !tab.frame && (controller || INTERNAL[tab.url])) load(tab, tab.url, tab.at);
 }
 function dropFrame(tab) {
   if (!tab.frame) return;
   tab.frame.element.remove();
-  controller.frames = controller.frames.filter((f) => f !== tab.frame);
+  if (controller) controller.frames = controller.frames.filter((f) => f !== tab.frame);
   tab.frame = null;
 }
 function closeTab(tab) {
@@ -277,7 +277,9 @@ async function checkNotice() {
         Cloud.me.blocked = me.blocked || [];
         Cloud.me.admin = !!me.admin;
         Cloud.me.feedback = !!me.feedback;
+        Cloud.me.chat = !!me.chat;
         drawFeedbackBox();
+        drawChatButton();
       }
     }
   } catch {}
@@ -367,7 +369,47 @@ function makeFrame(tab) {
     };
   });
 }
+// Lookout's own pages, like the chat, open in a tab without going through the engine.
+const INTERNAL = { "lookout://chat": { path: "/chat", title: "Chat" } };
+function makeInternal(tab, url) {
+  const el = document.createElement("iframe");
+  el.title = INTERNAL[url].title;
+  el.className = "internal";
+  el.allow = "clipboard-write";
+  el.addEventListener("load", () => {
+    tab.loading = false;
+    try { el.contentWindow.addEventListener("keydown", onKey, true); } catch {}
+    draw();
+  });
+  $("stage").append(el);
+  el.src = INTERNAL[url].path;
+  tab.frame = { element: el, internal: url };
+}
+window.lookoutChatTitle = (win, title) => {
+  const tab = tabs.find((t) => t.frame?.internal && t.frame.element.contentWindow === win);
+  if (tab && tab.title !== title) { tab.title = title; draw(); }
+};
+function openChat() {
+  const tab = tabs.find((t) => t.url === "lookout://chat");
+  if (tab) return select(tab);
+  if (current && !current.url) return load(current, "lookout://chat");
+  newTab("lookout://chat");
+}
 function load(tab, url, step) {
+  if (INTERNAL[url] || tab.frame?.internal) {
+    if (tab.frame && tab.frame.internal !== url) dropFrame(tab);
+    if (INTERNAL[url]) {
+      if (step === undefined) {
+        if (tab.trail[tab.at] !== url) { tab.trail = tab.trail.slice(0, tab.at + 1).concat(url); tab.at++; }
+      } else tab.at = step;
+      if (!tab.frame) makeInternal(tab, url);
+      else if (tab.url === url) { tab.loading = true; tab.frame.element.contentWindow?.location.reload(); }
+      tab.url = url;
+      tab.title = INTERNAL[url].title;
+      draw(tab === current);
+      return;
+    }
+  }
   if (!controller) return;
   if (!tab.frame) makeFrame(tab);
   if (step === undefined) {
@@ -386,6 +428,7 @@ function load(tab, url, step) {
   draw(tab === current);
 }
 function visit(text, tab = current) {
+  if (INTERNAL[String(text).trim().toLowerCase()]) return load(tab, String(text).trim().toLowerCase());
   const url = toUrl(text);
   if (!url) return;
   if (!controller) return toast(failed || "Still starting. Try again in a moment.");
@@ -394,7 +437,7 @@ function visit(text, tab = current) {
 
 // Keeps the address bar, title, history and back/forward in step with the page.
 function watch(tab) {
-  if (!tab.frame || !tab.url) return;
+  if (!tab.frame || !tab.url || tab.frame.internal) return;
   let url, doc;
   try {
     const win = tab.frame.element.contentWindow;
@@ -516,11 +559,12 @@ function draw(force) {
     tab.el.classList.toggle("pinned", tab.pinned);
     tab.pick.setAttribute("aria-selected", on);
     if (tab.name.textContent !== tab.title) tab.name.textContent = tab.pick.title = tab.title;
-    const face = tab.loading ? "busy" : !tab.url || !(set.tabIcons || tab.pinned) ? "" : hostOf(tab.url) + !!profile.icons[hostOf(tab.url)];
+    const face = tab.loading ? "busy" : INTERNAL[tab.url] ? "internal" : !tab.url || !(set.tabIcons || tab.pinned) ? "" : hostOf(tab.url) + !!profile.icons[hostOf(tab.url)];
     if (tab.face !== face) {
       tab.face = face;
-      tab.mark.className = face === "busy" ? "spinner" : "";
-      tab.mark.replaceChildren(...(face && face !== "busy" ? [iconEl(tab.url)] : []));
+      tab.mark.className = face === "busy" ? "spinner" : face === "internal" ? "inner" : "";
+      if (face === "internal") tab.mark.innerHTML = icon("chat");
+      else tab.mark.replaceChildren(...(face && face !== "busy" ? [iconEl(tab.url)] : []));
     }
     const pane = panes.find((p) => p[0] === tab);
     if (pane && !tab.url && (!startPane || on)) startPane = pane;
@@ -634,7 +678,7 @@ const actions = {
     draw();
     toast(had ? "Removed from your start page" : "Added to your start page");
   },
-  history: () => openHistory(), settings: () => openSettings(), cloak: () => openCloak(), help: () => openShortcuts(),
+  history: () => openHistory(), settings: () => openSettings(), cloak: () => openCloak(), help: () => openShortcuts(), chat: () => (Cloud.me?.chat ? openChat() : toast("The chat isn't set up on this Lookout.")),
   full: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()),
 };
 for (const b of document.querySelectorAll("[data-icon]")) b.innerHTML = icon(b.dataset.icon);

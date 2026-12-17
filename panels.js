@@ -29,6 +29,7 @@ const SECTIONS = [
     toggle("showHome", "Start page button"), toggle("showStar", "Add to start page button"), toggle("showDark", "Dark pages button"), toggle("showSplit", "Split screen button"),
     toggle("showZoom", "Zoom buttons"), toggle("showFull", "Full screen button"), toggle("showHistory", "History button"),
     toggle("showCloak", "Blank-tab button", "Opens Lookout inside an about:blank tab to hide the address."),
+    { ...toggle("showChat", "Chat button", "Opens the chat with everyone on this Lookout."), show: () => !!Cloud.me?.chat },
   ]],
   ["Start page", [
     choice("startLayout", "Layout", [["center", "Center"], ["left", "Left"]]),

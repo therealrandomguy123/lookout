@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Chat</title>
+<link rel="icon" href="/icon.svg?v=__V__">
+<link rel="stylesheet" href="/chat.css?v=__V__">
+</head>
+<body class="loading">
+<div id="app">
+  <nav id="side" aria-label="Channels and group chats">
+    <header id="server"><span class="logo" aria-hidden="true"></span><div><b>Lookout</b><small id="count">Connecting</small></div></header>
+    <div id="rooms" class="scroll"></div>
+    <footer id="mecard"></footer>
+  </nav>
+  <main id="main">
+    <header id="head">
+      <button type="button" id="menubtn" class="ib" aria-label="Show channels" title="Channels"></button>
+      <span id="headicon" aria-hidden="true"></span>
+      <h1 id="title">Chat</h1>
+      <p id="topic"></p>
+      <div id="headactions"></div>
+      <button type="button" id="peoplebtn" class="ib" aria-label="Show members" title="Members" aria-pressed="false"></button>
+    </header>
+    <div id="status" role="status" hidden></div>
+    <div id="feed" class="scroll">
+      <div id="older"></div>
+      <ol id="msgs" aria-label="Messages"></ol>
+    </div>
+    <button type="button" id="jump" hidden>Jump to newest</button>
+    <div id="composer">
+      <div id="bar" hidden><span id="bartext"></span><button type="button" id="barx" class="ib small" aria-label="Cancel" title="Cancel (Esc)"></button></div>
+      <form id="sendform">
+        <textarea id="input" rows="1" maxlength="2000" aria-label="Message" placeholder="Message"></textarea>
+        <button type="button" id="emojibtn" class="ib" aria-label="Add an emoji" title="Emoji"></button>
+        <button id="sendbtn" aria-label="Send" title="Send (Enter)"></button>
+      </form>
+      <p id="typing" aria-live="polite"></p>
+    </div>
+    <section id="reportsview" class="scroll" hidden aria-labelledby="reportstitle"></section>
+  </main>
+  <aside id="people" class="scroll" aria-label="Members"></aside>
+</div>
+<div id="gone" hidden><div><h1>The chat isn't available</h1><p id="gonetext"></p></div></div>
+<div id="pop" role="dialog" hidden></div>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="/chat.js?v=__V__"></script>
+</body>
+</html>
