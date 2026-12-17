@@ -899,5 +899,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process
   server.listen(PORT, "0.0.0.0", () => {
     console.log(`Running on port ${PORT} as ${PRIVATE ? `a private copy for ${OWNER}` : PRIORITY ? "the priority copy" : "an open copy"}`);
     if (!store.configured) console.log("No database yet. Add an environment variable named DATABASE_URL.");
+    else if (PRIORITY) ready().catch(() => {}); // saves this site's link for the others right away
   });
 }

@@ -115,9 +115,22 @@ You join from your private site as the owner. Your private site passes you throu
 
 Send people to your friends' site link with `/get` on the end, like `https://lookoutpublic.onrender.com/get`. It has a big Download the launcher button and three steps. The file it gives them already has the right address inside, so it opens your Lookout in a blank tab. Every site has its own `/get` page and launcher (Settings → Account → Download launcher).
 
+The page is hidden behind a calculator. Anyone who opens `/get` sees a working calculator with "Calculator" on the tab. To get to the downloads:
+
+1. Press **Ctrl+E**. The scientific calculator opens.
+2. Turn on the **Degrees** switch.
+3. Type **0000**, on the keyboard or the buttons.
+
+Reloading the page hides it again. The "Get the launcher" link on the sign-in page goes straight to the downloads. The code only hides the page; it isn't a password, and the launcher file itself is still at `/download/launcher`. On a phone there's no Ctrl+E, so use the sign-in page link there.
+
+## Privacy in the chat
+
+- **You're hidden from the member list.** Nobody else sees you there or sees when you're online, and nobody can DM you or add you to a group chat. Your messages in channels still show your name. You can still DM anyone yourself.
+- **Priority access is secret.** Only you can see who has it, in their chat profile and in the admin panel. Nobody else's chat or Lookout is ever told.
+
 ## Anonymous mode (chat)
 
-Press the mask button next to your name at the bottom-left of the chat. In channels your messages show as "Anonymous" plus a number that stays the same for that day, you look offline, and typing shows as "Someone". Group chats and DMs still show your name. Only you, as the owner, can see who's really behind anonymous messages. Mods can still delete them, and can time out the sender from Reports without finding out who it is.
+Press the mask button next to your name at the bottom-left of the chat. In channels your messages show your highest role (Member, Mod, Admin or Owner) instead of your name, you look offline, and typing shows as "Someone". Group chats and DMs still show your name. Only you, as the owner, can see who's really behind anonymous messages. Mods can still delete them, and can time out the sender from Reports without finding out who it is.
 
 ## Handy extras
 

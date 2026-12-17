@@ -103,8 +103,11 @@ export function makeChat({ query: q, secret = () => null, onPriority = async () 
   const rank = (id) => RANK[people.get(id)?.role] || 0;
   // Anonymous people look offline to everyone except themselves and the owner.
   const sees = (viewer, id) => viewer === id || viewer === OWNER_ID;
+  // The owner stays out of everyone else's member list: nobody sees when they're online or can DM them.
+  const hiddenFrom = (viewer, id) => id === OWNER_ID && viewer !== OWNER_ID;
   const pub = (p, viewer) => ({
-    id: p.id, name: p.name, role: p.role, online: online.has(p.id) && (!p.anon || sees(viewer, p.id)),
+    id: p.id, name: p.name, role: p.role, online: online.has(p.id) && (!p.anon || sees(viewer, p.id)) && !hiddenFrom(viewer, p.id),
+    ...(hiddenFrom(viewer, p.id) ? { hidden: true } : {}),
     muted: p.mutedUntil > Date.now() ? p.mutedUntil : 0, banned: p.banned, ...(sees(viewer, p.id) && p.anon ? { anon: true } : {}),
   });
   const savePerson = (p) => q(`insert into chat_people (user_id, role, muted_until, banned, anon) values ($1,$2,$3,$4,$5)
@@ -214,10 +217,11 @@ export function makeChat({ query: q, secret = () => null, onPriority = async () 
     }
     if (m.anon) {
       out.anonTag = tagOf(m.author);
+      out.anonRole = people.get(m.author)?.role || "member";
       if (!sees(viewer, m.author)) out.author = ANON;
     }
     if (m.reply?.anon) {
-      out.reply = { ...m.reply, anonTag: tagOf(m.reply.author) };
+      out.reply = { ...m.reply, anonTag: tagOf(m.reply.author), anonRole: people.get(m.reply.author)?.role || "member" };
       if (!sees(viewer, m.reply.author)) out.reply.author = ANON;
     }
     return out;
@@ -260,7 +264,7 @@ export function makeChat({ query: q, secret = () => null, onPriority = async () 
     sockets.add(ws);
     const was = online.get(me) || 0;
     online.set(me, was + 1);
-    if (!was) tellAll((viewer) => ({ t: "presence", id: me, online: !p.anon || sees(viewer, me) }));
+    if (!was) tellAll((viewer) => ({ t: "presence", id: me, online: (!p.anon || sees(viewer, me)) && !hiddenFrom(viewer, me) }));
     ws.on("close", () => {
       sockets.delete(ws);
       const n = (online.get(me) || 1) - 1;
@@ -301,7 +305,7 @@ export function makeChat({ query: q, secret = () => null, onPriority = async () 
   const no = (say) => Object.assign(new Error(say), { say });
   const slow = new Map(); // "person:channel" -> last post time
   const typingAt = new Map();
-  async function act(ws, m) {
+  async function act(ws, m, inside = false) {
     const me = ws.me;
     const p = people.get(me);
     if (!p || p.banned) throw no("You can't use the chat right now.");
@@ -403,6 +407,7 @@ export function makeChat({ query: q, secret = () => null, onPriority = async () 
       case "group.create": {
         const others = [...new Set((Array.isArray(m.people) ? m.people : []).map(Number))].filter((id) => id !== me && people.has(id));
         if (!others.length) throw no("Pick at least one person.");
+        if (!inside && others.some((id) => hiddenFrom(me, id))) throw no("The owner doesn't take messages.");
         if (others.length + 1 > GROUP_MAX) throw no(`Group chats can have up to ${GROUP_MAX} people.`);
         const blockedBy = (await q("select user_id from chat_blocks where blocked = $1 and user_id = any($2::int[])", [me, others])).rows.map((r) => r.user_id);
         if (blockedBy.length) throw no(`${people.get(blockedBy[0]).name} isn't taking messages from you.`);
@@ -428,11 +433,12 @@ export function makeChat({ query: q, secret = () => null, onPriority = async () 
         if (!r) throw no("You're not in that group chat.");
         const add = [...new Set((Array.isArray(m.people) ? m.people : []).map(Number))].filter((id) => people.has(id) && !r.group.members.has(id));
         if (!add.length) throw no("Pick someone who isn't in it yet.");
+        if (add.some((id) => hiddenFrom(me, id))) throw no("The owner doesn't take messages.");
         if (r.group.members.size + add.length > GROUP_MAX) throw no(`Group chats can have up to ${GROUP_MAX} people.`);
         const blockedBy = (await q("select user_id from chat_blocks where blocked = $1 and user_id = any($2::int[])", [me, add])).rows.map((x) => x.user_id);
         if (blockedBy.length) throw no(`${people.get(blockedBy[0]).name} isn't taking messages from you.`);
         // Adding people to a plain DM turns it into a new group, like Discord.
-        if (!r.group.name && r.group.members.size === 2) return act(ws, { t: "group.create", people: [...r.group.members, ...add], name: "" });
+        if (!r.group.name && r.group.members.size === 2) return act(ws, { t: "group.create", people: [...r.group.members, ...add], name: "" }, true);
         for (const u of add) { await q("insert into chat_group_members values ($1,$2) on conflict do nothing", [r.id, u]); r.group.members.add(u); }
         for (const u of r.group.members) tellPerson(u, { t: "group", g: groupPub(r.group) });
         await post(r, SYSTEM, `${p.name} added ${add.map((u) => people.get(u).name).join(", ")}`);
@@ -562,7 +568,7 @@ export function makeChat({ query: q, secret = () => null, onPriority = async () 
         const roomName = (key) => key[0] === "c" ? "#" + (channels.find((c) => "c" + c.id === key)?.name || "deleted") : "a group chat";
         return { reports: rows.map((r) => ({
           id: r.id, message: Number(r.message_id), reporter: r.reporter, text: r.text, where: roomName(r.room), at: +r.created_at, still: r.still,
-          author: r.anon && me !== OWNER_ID ? ANON : r.author, anon: r.anon, anonTag: r.anon ? tagOf(r.author) : undefined,
+          author: r.anon && me !== OWNER_ID ? ANON : r.author, anon: r.anon, anonTag: r.anon ? tagOf(r.author) : undefined, anonRole: r.anon ? people.get(r.author)?.role || "member" : undefined,
           canMute: rank(r.author) < myRank && people.has(r.author),
         })) };
       }

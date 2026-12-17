@@ -75,6 +75,7 @@ $("door").onsubmit = async (e) => {
       $("intro").textContent = "The faster Lookout for a few people. Sign in with the same username and password you use on the public Lookout.";
     }
     $("getrow").hidden = !!isPrivate;
+    $("getrow").querySelector("a").onclick = () => { try { sessionStorage.setItem("lookout-get", "1"); } catch {} };
   } catch (err) {
     $("intro").textContent = err.message;
   }

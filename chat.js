@@ -256,8 +256,10 @@ function on(m) {
 const person = (id) => S.people.get(id) || { id, name: id === -1 ? "Lookout" : id === -2 ? "Anonymous" : "Deleted account", role: "member", online: false };
 // Who a message shows as. Anonymous people stay hidden from everyone except themselves and the owner.
 const ANON = -2;
+// Anonymous people show as their highest role instead of their name.
+const roleWord = (role) => ROLE_NAME[role] || "Member";
 function authorOf(m, field = m) {
-  if (field.author === ANON) return { id: ANON, name: `Anonymous ${field.anonTag || ""}`.trim(), role: "member", online: false, anon: true, tag: field.anonTag };
+  if (field.author === ANON) return { id: ANON, name: roleWord(field.anonRole), role: field.anonRole || "member", online: false, anon: true, tag: field.anonTag };
   const p = person(field.author);
   return field.anon ? { ...p, realAnon: true } : p;
 }
@@ -343,7 +345,7 @@ async function toggleAnon() {
     await call("anon", { on });
     S.me.anon = on;
     drawMe(); drawHead();
-    toast(on ? "You're anonymous. In channels your name is hidden and you look offline. Group chats still show your name." : "Anonymous mode is off. People can see your name again.");
+    toast(on ? `You're anonymous. In channels you show as "${roleWord(S.me.role)}" instead of your name, and you look offline. Group chats still show your name.` : "Anonymous mode is off. People can see your name again.");
   } catch (e) { fail(e); }
 }
 
@@ -447,7 +449,7 @@ function drawPeople() {
   if (!S.me) return;
   const box = $("people");
   const inGroup = S.room?.[0] === "g" && S.view === "chat" ? S.groups.get(Number(S.room.slice(1))) : null;
-  const list = inGroup ? inGroup.members.map(person) : [...S.people.values()].filter((p) => !p.banned || myRank() >= RANK.admin);
+  const list = inGroup ? inGroup.members.map(person).filter((p) => !p.hidden) : [...S.people.values()].filter((p) => !p.hidden && (!p.banned || myRank() >= RANK.admin));
   const sections = [["Banned", (p) => p.banned], ["Owner", (p) => p.role === "owner"], ["Admins", (p) => p.role === "admin"], ["Mods", (p) => p.role === "mod"], ["Online", (p) => p.online], ["Offline", () => true]];
   const used = new Set();
   const kids = [];
@@ -531,7 +533,7 @@ function messageEl(m, cont) {
   if (!cont) {
     const n = nameEl(p);
     n.onclick = () => (p.anon ? anonCard(p, n) : profileCard(p.id, n));
-    const chip = p.realAnon ? el("span", { className: "role anon", textContent: m.author === S.me.id ? "Sent anonymously" : `Anonymous ${m.anonTag}`, title: "Only you can see who this is" }) : null;
+    const chip = p.realAnon ? el("span", { className: "role anon", textContent: m.author === S.me.id ? `Sent anonymously as ${roleWord(m.anonRole)}` : `Anonymous, shows as ${roleWord(m.anonRole)}`, title: "Only you can see who this is" }) : null;
     body.append(el("div", { className: "top" }, n, p.anon ? null : roleEl(p), chip, el("time", { textContent: fmtWhen(m.at), title: new Date(m.at).toLocaleString() })));
   }
   const text = el("div", { className: "text" });
@@ -787,7 +789,7 @@ function profileCard(id, anchor) {
   if (!S.people.has(id)) return;
   pop.className = "card";
   const head = el("div", { className: "head" }, avatar(p, "big", true), el("div", {}, nameEl(p, "b"), " ", roleEl(p)),
-    el("small", { textContent: (p.online ? "Online" : "Offline") + (p.muted > Date.now() ? ` · Timed out until ${fmtTime(p.muted)}` : "") + (S.me.role === "owner" && S.priority.has(id) ? " · Has priority access" : "") }));
+    el("small", { textContent: (p.hidden ? "Runs Lookout" : p.online ? "Online" : "Offline") + (p.muted > Date.now() ? ` · Timed out until ${fmtTime(p.muted)}` : "") + (S.me.role === "owner" && S.priority.has(id) ? " · Has priority access" : "") }));
   const kids = [head];
   const add = (icon, label, fn, cls) => {
     const b = el("button", { type: "button", className: "item" + (cls ? " " + cls : ""), innerHTML: svg(icon) });
@@ -796,7 +798,7 @@ function profileCard(id, anchor) {
     kids.push(b);
   };
   if (id !== S.me.id) {
-    add("chat", "Message", () => startDm(id));
+    if (!p.hidden) add("chat", "Message", () => startDm(id));
     if (S.me.role === "owner") {
       const has = S.priority.has(id);
       add("bolt", has ? "Remove priority access" : "Give priority access", () => call("priority", { user: id, on: !has }).then(() => {
@@ -897,7 +899,7 @@ function reportMessage(m) {
     call("report", { id: m.id }).then(() => toast("Thanks. The mods will take a look.")).catch(fail));
 }
 function groupDialog(g = null) {
-  const others = [...S.people.values()].filter((p) => p.id !== S.me.id && !(g && g.members.includes(p.id))).sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name));
+  const others = [...S.people.values()].filter((p) => p.id !== S.me.id && !p.hidden && !(g && g.members.includes(p.id))).sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name));
   dialog((d) => {
     const chosen = new Set();
     const name = el("input", { type: "text", maxLength: 40, placeholder: "Optional", id: "gname" });
@@ -1003,9 +1005,9 @@ async function showReports() {
   if (S.view !== "reports") return;
   const kids = [el("h2", { id: "reportstitle", textContent: "Reports" }), el("p", { textContent: list.length ? "Delete the message if it breaks the rules, or dismiss the report." : "Nothing reported right now." })];
   for (const r of list) {
-    const author = r.author === ANON ? { id: ANON, name: `Anonymous ${r.anonTag}`, role: "member" } : person(r.author);
+    const author = r.author === ANON ? { id: ANON, name: `${roleWord(r.anonRole)} (anonymous)`, role: r.anonRole || "member" } : person(r.author);
     const card = el("div", { className: "report" },
-      el("div", {}, nameEl(author, "b"), el("small", { textContent: `${r.anon && r.author !== ANON ? ` (posted anonymously as ${r.anonTag})` : ""}  in ${r.where} · ${fmtWhen(r.at)} · reported by ${person(r.reporter).name}` })),
+      el("div", {}, nameEl(author, "b"), el("small", { textContent: `${r.anon && r.author !== ANON ? ` (posted anonymously as ${roleWord(r.anonRole)})` : ""}  in ${r.where} · ${fmtWhen(r.at)} · reported by ${person(r.reporter).name}` })),
       el("div", { className: "text", textContent: r.text }));
     const row = el("div", { className: "row" });
     if (r.still) row.append(el("button", { type: "button", className: "btn danger", textContent: "Delete message", onclick: () => call("report.done", { id: r.id, remove: true }).then(showReports, fail) }));
