@@ -10,6 +10,7 @@ const ICONS = {
   search: "M8.800 3.500a5.300 5.300 0 1 0 0 10.600 5.300 5.300 0 0 0 0-10.600M12.700 12.700l3.800 3.800",
   note: "M5 3.500h10v13H5zM8 7.500h4M8 10.500h4M8 13.500h2.500",
   chat: "M3.500 4.500h13v9H9l-4 3v-3H3.500z",
+  bolt: "M11 2.500 4.500 11h5l-1 6.500L15 9h-5z",
   look: "M10 3l1.600 4.400L16 9l-4.400 1.600L10 15l-1.600-4.400L4 9l4.400-1.600zM15.500 13.500l.6 1.400 1.400.6-1.400.6-.6 1.400-.6-1.400-1.400-.6 1.400-.6z",
   window: "M3.500 4.500h13v11h-13zM3.500 8h13M6 6.200h.01M8.200 6.200h.01",
   globe: "M10 3.200a6.800 6.800 0 1 0 0 13.600 6.800 6.800 0 0 0 0-13.600M3.200 10h13.600M10 3.200c-2.300 2.200-2.300 11.400 0 13.600M10 3.200c2.300 2.200 2.300 11.400 0 13.600",
@@ -301,6 +302,54 @@ async function pickCity() {
 // ---------- feedback box (friends' site only) ----------
 const FB_HINTS = { "Site not working": "Which site, and what happens when you open it?", Idea: "What would you like Lookout to do?", Problem: "What went wrong, and what were you doing?", Other: "Anything you want to tell the owner" };
 let fbKind = "Site not working";
+// ---------- priority access (public site) ----------
+function drawPriority() {
+  $("prioritydock").hidden = !Cloud.me?.priority;
+  if (!$("prioritydock").hidden) $("cards").hidden = false;
+}
+$("prioritypill").innerHTML = icon("bolt") + "<span>Priority access</span>";
+$("prioritypill").onclick = () => priorityOffer(true);
+function switchToPriority() {
+  const url = Cloud.me?.priority;
+  if (!url) return;
+  Cloud.leaving = true; // no "are you sure you want to leave" check
+  location.href = url + "/";
+}
+function downloadLauncher(base = location.origin) {
+  // A hidden frame downloads the file without leaving this page.
+  const f = Object.assign(document.createElement("iframe"), { hidden: true, src: base + "/download/launcher" });
+  document.body.append(f);
+  setTimeout(() => f.remove(), 60_000);
+  toast("Downloading the launcher. Open the file to start Lookout in a blank tab.");
+}
+async function priorityOffer(force = false) {
+  const url = Cloud.me?.priority;
+  if (!url) return;
+  let seen = "";
+  try { seen = localStorage.getItem("lookout-priority-offer") || ""; } catch {}
+  if (!force && seen === url) return;
+  if (!force && document.querySelector("dialog[open]")) return void setTimeout(() => priorityOffer(), 4000);
+  try { localStorage.setItem("lookout-priority-offer", url); } catch {}
+  const box = $("ask");
+  const go = el("button", { type: "button", className: "main", textContent: "Switch now" });
+  const dl = el("button", { type: "button", className: "plain", textContent: "Download its launcher" });
+  const later = el("button", { type: "button", className: "plain", textContent: "Later" });
+  go.onclick = () => { box.close(); switchToPriority(); };
+  dl.onclick = () => downloadLauncher(url);
+  later.onclick = () => box.close();
+  const steps = el("ol", { className: "steps" },
+    el("li", { textContent: "Press Switch now, or download its launcher and open that file." }),
+    el("li", { textContent: "Sign in with the same username and password you use here." }),
+    el("li", { textContent: "Your settings, sites and notes come with you." }));
+  box.replaceChildren(el("div", { className: "prihead", innerHTML: icon("bolt") }), el("h2", { textContent: "You've got priority access" }),
+    el("p", { className: "hint", textContent: "The owner gave you a spot on Lookout Priority: a faster copy shared by only a few people, with no limits." }),
+    steps, el("div", { className: "row" }, later, dl, go));
+  box.onclose = null;
+  box.classList.add("priority");
+  box.addEventListener("close", () => box.classList.remove("priority"), { once: true });
+  box.showModal();
+  go.focus();
+}
 function drawChatButton() {
   const on = !!(Cloud.me?.chat && set.showChat);
   $("chatbtn").hidden = !on;
@@ -358,5 +407,6 @@ function drawHome() {
   drawTiles();
   drawFeedbackBox();
   drawChatButton();
+  drawPriority();
   loadWeather();
 }

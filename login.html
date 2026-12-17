@@ -12,7 +12,7 @@
 <body class="login">
 <canvas id="sky" aria-hidden="true"></canvas>
 <main class="glass">
-  <h1>Lookout</h1>
+  <h1 id="brand">Lookout</h1>
   <p id="intro">Checking for an account</p>
   <form id="door" hidden>
     <label>Username <input id="username" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="30" required></label>
@@ -23,6 +23,7 @@
     <button class="main" id="enter">Sign in</button>
   </form>
   <button class="plain" id="swap" hidden></button>
+  <p id="getrow" hidden><a href="/get">Get the launcher</a> so Lookout opens in a blank tab.</p>
 </main>
 <script src="/sky.js?v=__V__"></script>
 <script src="/vault.js?v=__V__"></script>

@@ -278,12 +278,18 @@ async function checkNotice() {
         Cloud.me.admin = !!me.admin;
         Cloud.me.feedback = !!me.feedback;
         Cloud.me.chat = !!me.chat;
+        Cloud.me.priority = me.priority || null;
+        Cloud.me.site = me.site;
         drawFeedbackBox();
         drawChatButton();
+        drawPriority();
+        if (Cloud.me.priority) priorityOffer(); // shows once per site, then lives in the corner and in Settings
       }
     }
   } catch {}
 }
+// The chat tells us right away when the owner gives priority access.
+window.lookoutPriorityNow = () => { noticeRev = null; checkNotice(); };
 $("banner").querySelector("button").onclick = () => {
   try { localStorage.setItem("lookout-ann", $("banner").dataset.id); } catch {}
   $("banner").hidden = true;

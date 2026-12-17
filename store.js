@@ -41,6 +41,8 @@ export function ready() {
       id serial primary key, user_id int references users(id) on delete set null,
       username text not null, text text not null, created_at timestamptz not null default now(),
       seen boolean not null default false)`);
+    await q(`create table if not exists priority (
+      user_id int primary key references users(id) on delete cascade, granted_at timestamptz not null default now())`);
     await q(`insert into meta values ('secret', $1) on conflict do nothing`, [crypto.randomBytes(32).toString("base64url")]);
     secret = Buffer.from((await q(`select value from meta where name = 'secret'`)).rows[0].value, "base64url");
   })().catch((e) => {
@@ -131,12 +133,19 @@ export async function writeSave(id, kind, base, data) {
 
 // ---------- admin ----------
 export const month = () => new Date().toISOString().slice(0, 7);
-export async function getAdmin() {
-  const row = (await q("select value from meta where name = 'admin'")).rows[0];
+// Each kind of site keeps its own admin settings, even when two of them share a database.
+export async function getAdmin(key = "admin") {
+  const row = (await q("select value from meta where name = $1", [key])).rows[0];
   try { return row ? JSON.parse(row.value) : {}; } catch { return {}; }
 }
-export const setAdmin = (value) =>
-  q(`insert into meta values ('admin', $1) on conflict (name) do update set value = excluded.value`, [JSON.stringify(value)]);
+export const setAdmin = (value, key = "admin") =>
+  q(`insert into meta values ($1, $2) on conflict (name) do update set value = excluded.value`, [key, JSON.stringify(value)]);
+
+// ---------- priority access (the priority site lets only these people in) ----------
+export const priorityIds = async () => new Set((await q("select user_id from priority")).rows.map((r) => r.user_id));
+export const setPriority = (id, on) => on
+  ? q("insert into priority (user_id) values ($1) on conflict do nothing", [id])
+  : q("delete from priority where user_id = $1", [id]);
 export const touchSeen = (id) => q("update users set last_seen = now() where id = $1", [id]);
 export const addUsage = (id, bytes) =>
   q(`insert into usage (user_id, month, bytes) values ($1, $2, $3)

@@ -48,7 +48,7 @@ $("door").onsubmit = async (e) => {
     return;
   }
   try {
-    const { ready, signupOpen, private: isPrivate, invite, maintenance } = await Vault.json("state");
+    const { ready, signupOpen, private: isPrivate, priority: isPriority, invite, maintenance } = await Vault.json("state");
     if (!ready) {
       $("intro").textContent = "One step left: this site needs a database to save your account. In your host's settings, add an environment variable named DATABASE_URL. The README file shows how to get one for free.";
       return;
@@ -61,6 +61,12 @@ $("door").onsubmit = async (e) => {
     show(false);
     $("swap").hidden = !signupOpen;
     if (isPrivate && !signupOpen) $("intro").textContent = "This Lookout is private. Sign in to continue.";
+    if (isPriority) {
+      $("brand").textContent = "Lookout Priority";
+      document.title = "Lookout Priority";
+      $("intro").textContent = "The faster Lookout for a few people. Sign in with the same username and password you use on the public Lookout.";
+    }
+    $("getrow").hidden = !!isPrivate;
   } catch (err) {
     $("intro").textContent = err.message;
   }

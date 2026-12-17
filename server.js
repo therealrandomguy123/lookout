@@ -31,6 +31,10 @@ const STAY_SIGNED_IN_DAYS = 60;
 // Not set: an open copy anyone can sign up to, with fair-use limits per person.
 const OWNER = (process.env.OWNER_USERNAME || "").trim();
 const PRIVATE = OWNER.length > 0;
+// SITE_MODE=priority makes the priority copy: it shares the public site's database, lets in
+// only the people the owner gave priority access, and has no limits.
+const PRIORITY = !PRIVATE && (process.env.SITE_MODE || "").trim().toLowerCase() === "priority";
+const ROOMY = PRIVATE || PRIORITY; // no fair-use limits
 const isOwner = (name) => !PRIVATE || store.nameKey(name) === store.nameKey(OWNER);
 const MAX_ACCOUNTS = Number(process.env.MAX_ACCOUNTS) || 50;
 const TUNNELS_PER_PERSON = Number(process.env.TUNNELS_PER_PERSON) || 6;
@@ -39,21 +43,37 @@ const TUNNELS_PER_PERSON = Number(process.env.TUNNELS_PER_PERSON) || 6;
 // Saved in this site's database and changed from the admin panel. They override the
 // environment-variable defaults above. ADMIN_KEY lets your private site send commands here.
 const ADMIN_KEY = (process.env.ADMIN_KEY || "").trim();
-const FRIENDS_SITE = (() => {
-  try { const u = new URL(process.env.FRIENDS_SITE || ""); return /^https?:$/.test(u.protocol) ? u.origin : ""; } catch { return ""; }
-})();
+const siteUrl = (v) => { try { const u = new URL(v || ""); return /^https?:$/.test(u.protocol) ? u.origin : ""; } catch { return ""; } };
+const FRIENDS_SITE = siteUrl(process.env.FRIENDS_SITE);
+const PRIORITY_SITE = siteUrl(process.env.PRIORITY_SITE);
+const keyOk = () => ADMIN_KEY.length >= 16;
 const startedAt = Date.now();
 // The chat lives on the open site. The private site passes the owner through to it.
-const chat = !PRIVATE && store.configured ? makeChat({ query: store.query }) : null;
-const chatOn = () => !!chat || (PRIVATE && !!FRIENDS_SITE && ADMIN_KEY.length >= 16);
+const chat = !ROOMY && store.configured ? makeChat({
+  query: store.query, secret: () => store.secret,
+  async onPriority(id, on) { await store.setPriority(id, on); priorityAt = 0; await saveAdmin(); },
+  priorityIds: () => store.priorityIds(),
+}) : null;
+const chatOn = () => !!chat || (ROOMY && !!FRIENDS_SITE && keyOk());
+
+// Who has priority access, re-read from the database every 20 seconds.
+let priority = new Set(), priorityAt = 0, priorityLoading = null;
+async function hasPriority(id) {
+  if (Date.now() - priorityAt > 20_000) {
+    priorityLoading ??= store.priorityIds().then((ids) => { priority = ids; priorityAt = Date.now(); }).finally(() => { priorityLoading = null; });
+    await priorityLoading;
+  }
+  return priority.has(id);
+}
 let admin = {};
 let adminLoading = null;
 async function ready() {
   await store.ready();
-  adminLoading ??= store.getAdmin().then((a) => { admin = a || {}; applyBlocked(); }, (e) => { adminLoading = null; throw e; });
+  adminLoading ??= store.getAdmin(ADMIN_NAME).then((a) => { admin = a || {}; applyBlocked(); }, (e) => { adminLoading = null; throw e; });
   await adminLoading;
 }
-const saveAdmin = () => { admin.rev = (admin.rev || 0) + 1; return store.setAdmin(admin); };
+const ADMIN_NAME = PRIORITY ? "admin_priority" : "admin";
+const saveAdmin = () => { admin.rev = (admin.rev || 0) + 1; return store.setAdmin(admin, ADMIN_NAME); };
 const maxAccounts = () => admin.maxAccounts || MAX_ACCOUNTS;
 const signupMode = () => admin.signups || (process.env.LOCK_SIGNUPS === "true" ? "lock" : "open");
 const tunnelLimit = (id) => admin.userLimits?.[id] || admin.tunnelsPerPerson || TUNNELS_PER_PERSON;
@@ -67,6 +87,7 @@ function applyBlocked() {
 }
 const signupRules = () => PRIVATE ? { owner: OWNER } : signupMode() === "lock" ? { lock: true } : { max: maxAccounts() };
 async function signupOpen() {
+  if (PRIORITY) return false;
   if (PRIVATE) return !(await store.hasUser(OWNER));
   const mode = signupMode();
   if (mode === "closed") return false;
@@ -82,8 +103,8 @@ Object.assign(wisp.options, {
   allow_loopback_ips: false,
   port_whitelist: [80, 443, 8080, 8443],
   hostname_blacklist: [/:/], // raw IPv6 addresses
-  stream_limit_total: PRIVATE ? 1024 : 160,
-  send_buffer_size: PRIVATE ? 256 : 128,
+  stream_limit_total: ROOMY ? 1024 : 160,
+  send_buffer_size: ROOMY ? 256 : 128,
   dns_method: async (host) => (await dns.lookup(host, { family: 4 })).address,
 });
 export const tunnelOptions = wisp.options;
@@ -115,6 +136,7 @@ async function whoIs(req) {
   }
   const user = known.get(id);
   if (!isOwner(user.username) || isBanned(user.username)) return null;
+  if (PRIORITY && !(await hasPriority(id))) return null;
   return user.session_version === Number(m[3]) ? { id, username: user.username } : null;
 }
 
@@ -145,7 +167,7 @@ const publicFiles = {
   "/style.css": local("style.css"), "/icon.svg": local("icon.svg"), "/sky.js": local("sky.js"),
   "/vault.js": local("vault.js"), "/login.js": local("login.js"),
   "/font-display.woff2": font("unbounded"), "/font-text.woff2": font("onest"),
-  "/go": local("blank.html"),
+  "/go": local("blank.html"), "/get": local("get.html"),
 };
 const privateFiles = {
   "/data.js": local("data.js"), "/app.js": local("app.js"), "/chat.js": local("chat.js"), "/chat.css": local("chat.css"), "/home.js": local("home.js"), "/panels.js": local("panels.js"),
@@ -262,7 +284,7 @@ async function api(req, res, url) {
   if (req.method !== "GET" && !sameSite(req)) throw new Problem(403, "That request came from another site.");
 
   if (route === "GET /api/state") {
-    return send({ ready: true, signupOpen: await signupOpen(), private: PRIVATE, invite: !PRIVATE && signupMode() === "invite", maintenance: maintenanceText() });
+    return send({ ready: true, signupOpen: await signupOpen(), private: PRIVATE, priority: PRIORITY, invite: !PRIVATE && signupMode() === "invite", maintenance: maintenanceText() });
   }
   if (route === "GET /api/notice") return send({ announcement: admin.announcement || null, maintenance: maintenanceText(), rev: admin.rev || 0 });
   if (route === "POST /api/salt") return send({ salt: await store.saltFor(String((await readJson(req)).username || "").slice(0, 60)) });
@@ -270,6 +292,7 @@ async function api(req, res, url) {
     if (tooMany(req)) throw new Problem(429, "Too many tries. Wait 15 minutes, then try again.");
     const b = await readJson(req);
     const username = String(b.username || "").trim();
+    if (PRIORITY) throw new Problem(403, "You can't make accounts here. Make one on the public Lookout, then ask the owner for priority access.");
     if (username.length < 2 || username.length > 30) throw new Problem(400, "Pick a username between 2 and 30 characters.");
     if (!PRIVATE && signupMode() === "closed") throw new Problem(403, "Sign-up is closed on this site.");
     let invite = null;
@@ -297,6 +320,7 @@ async function api(req, res, url) {
       throw new Problem(401, "That username or password is not right.");
     }
     if (isBanned(user.username)) throw new Problem(403, "This account has been blocked on this site.");
+    if (PRIORITY && !(await hasPriority(user.id))) throw new Problem(403, "This account doesn't have priority access. Ask the owner, or use the public Lookout.");
     store.touchSeen(user.id).catch(() => {});
     startSession(req, res, user);
     return send({ id: user.id, lockedKey: user.locked_key });
@@ -309,7 +333,9 @@ async function api(req, res, url) {
   const me = await whoIs(req);
   if (!me) throw new Problem(401, "Sign in first.");
   if (route === "GET /api/me") {
-    return send({ id: me.id, username: me.username, versions: await store.versions(me.id), blocked: (admin.blocked || []).filter(validHost), admin: PRIVATE && isOwner(me.username), feedback: !PRIVATE, chat: chatOn() });
+    return send({ id: me.id, username: me.username, versions: await store.versions(me.id), blocked: (admin.blocked || []).filter(validHost), admin: PRIVATE && isOwner(me.username), feedback: !PRIVATE, chat: chatOn(),
+      site: PRIVATE ? "private" : PRIORITY ? "priority" : "public",
+      priority: !ROOMY && !!PRIORITY_SITE && (await hasPriority(me.id)) ? PRIORITY_SITE : null });
   }
   if (route === "POST /api/signout-all") {
     await store.endSessions(me.id);
@@ -386,18 +412,18 @@ function adminSettings() {
     maintenance: admin.maintenance || { on: false, text: "" }, invites: admin.invites || [],
   };
 }
-async function forward(req, res, url) {
-  if (!FRIENDS_SITE || ADMIN_KEY.length < 16) throw new Problem(409, "The friends' site isn't connected yet.");
-  const target = new URL(url.pathname, FRIENDS_SITE);
+async function forward(req, res, url, base, label) {
+  if (!base || !keyOk()) throw new Problem(409, `The ${label} isn't connected yet.`);
+  const target = new URL(url.pathname, base);
   for (const [k, v] of url.searchParams) if (k !== "site") target.searchParams.set(k, v);
   const body = req.method === "GET" ? undefined : await readBody(req, 65536);
   let reply;
   try {
     reply = await fetch(target, { method: req.method, body, redirect: "manual", signal: AbortSignal.timeout(15000),
       headers: { "X-Admin-Key": ADMIN_KEY, "Content-Type": "application/json" } });
-  } catch { throw new Problem(504, "The friends' site is asleep or waking up."); }
+  } catch { throw new Problem(504, `The ${label} is asleep or waking up.`); }
   const text = await reply.text();
-  if (!(reply.headers.get("content-type") || "").includes("application/json")) throw new Problem(504, "The friends' site is asleep or waking up.");
+  if (!(reply.headers.get("content-type") || "").includes("application/json")) throw new Problem(504, `The ${label} is asleep or waking up.`);
   res.writeHead(reply.status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
   res.end(text);
 }
@@ -409,39 +435,51 @@ async function adminApi(req, res, url, send) {
     byOwner = !!me && isOwner(me.username) && (req.method === "GET" || sameSite(req));
   }
   if (!byKey && !byOwner) throw new Problem(404, "Nothing here.");
-  if (byOwner && url.searchParams.get("site") === "friends") return forward(req, res, url);
+  if (byOwner && url.searchParams.get("site") === "friends") return forward(req, res, url, FRIENDS_SITE, "friends' site");
+  if (byOwner && url.searchParams.get("site") === "priority") return forward(req, res, url, PRIORITY_SITE, "priority site");
   const route = `${req.method} ${url.pathname.slice("/api/admin".length)}`;
 
   if (route === "GET /overview") {
     let online = 0, connections = 0, pending = 0;
     for (const [id, set] of live) { if (set.size) online++; connections += set.size; pending += unsaved(id); }
     return send({
-      site: PRIVATE ? "private" : "friends", owner: PRIVATE ? OWNER : null, build: BUILD, startedAt,
-      memory: process.memoryUsage().rss, online, connections, accounts: await store.userCount(),
-      maxAccounts: PRIVATE ? 1 : maxAccounts(), monthBytes: (await store.monthTotal()) + pending,
-      db: await store.dbSize(), dbLimit: 1024 ** 3, friendsConnected: PRIVATE ? !!FRIENDS_SITE && ADMIN_KEY.length >= 16 : null,
-      feedback: PRIVATE ? 0 : await store.unreadFeedback(),
+      site: PRIVATE ? "private" : PRIORITY ? "priority" : "friends", owner: PRIVATE ? OWNER : null, build: BUILD, startedAt,
+      memory: process.memoryUsage().rss, online, connections, accounts: PRIORITY ? (await store.priorityIds()).size : await store.userCount(),
+      maxAccounts: PRIVATE ? 1 : PRIORITY ? null : maxAccounts(), monthBytes: (await store.monthTotal()) + pending,
+      db: await store.dbSize(), dbLimit: 1024 ** 3, friendsConnected: PRIVATE ? !!FRIENDS_SITE && keyOk() : null,
+      priorityConnected: PRIVATE ? !!PRIORITY_SITE && keyOk() : null,
+      feedback: ROOMY ? 0 : await store.unreadFeedback(),
       settings: adminSettings(),
     });
   }
   if (route === "GET /users") {
-    return send((await store.listUsers()).map((u) => ({
+    const pri = await store.priorityIds();
+    return send((await store.listUsers()).filter((u) => !PRIORITY || pri.has(u.id)).map((u) => ({
+      priority: pri.has(u.id),
       id: u.id, username: u.username, created: u.created_at, lastSeen: live.get(u.id)?.size ? new Date() : u.last_seen,
       online: live.get(u.id)?.size || 0, bytes: u.bytes + unsaved(u.id), limit: admin.userLimits?.[u.id] || null,
       banned: isBanned(u.username), owner: PRIVATE && isOwner(u.username),
     })));
   }
   const b = req.method === "POST" ? await readJson(req) : {};
-  const userAction = /^POST \/users\/(kick|ban|unban|delete|limit)$/.exec(route)?.[1];
+  const userAction = /^POST \/users\/(kick|ban|unban|delete|limit|priority)$/.exec(route)?.[1];
   if (userAction) {
     const id = Number(b.id);
     const target = Number.isSafeInteger(id) ? await store.userById(id) : null;
     if (!target) throw new Problem(404, "That account doesn't exist anymore.");
     if (PRIVATE && isOwner(target.username) && userAction !== "limit") throw new Problem(400, "You can't do that to your own account.");
+    if (userAction === "priority") {
+      if (ROOMY) throw new Problem(400, "Give priority from the friends' site.");
+      await store.setPriority(id, !!b.on);
+      priorityAt = 0;
+      await saveAdmin(); // lets their Lookout notice within 15 seconds
+      chat?.priorityChanged(id, !!b.on);
+    }
     if (userAction === "kick") await kick(id);
     if (["kick", "ban"].includes(userAction)) chat?.kick(id);
     if (userAction === "delete") await chat?.forget(id).catch(() => {});
     if (userAction === "ban") {
+      if (!ROOMY) { await store.setPriority(id, false); priorityAt = 0; chat?.priorityChanged(id, false); }
       admin.banned = [...new Set([...(admin.banned || []), store.nameKey(target.username)])];
       await saveAdmin();
       await kick(id);
@@ -506,6 +544,21 @@ async function adminApi(req, res, url, send) {
   throw new Problem(404, "Nothing here.");
 }
 
+// A launcher file with this site's address already filled in.
+const launcherTemplate = fs.readFileSync(local("launcher.html"), "utf8");
+function sendLauncher(req, res) {
+  const host = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim();
+  if (!/^[a-z0-9.-]+(:\d+)?$/i.test(host)) return res.writeHead(400).end();
+  const origin = `${isHttps(req) ? "https" : "http"}://${host}/`;
+  const [name, key] = PRIVATE ? ["Lookout Private", "lookout-launch-url-private"] : PRIORITY ? ["Lookout Priority", "lookout-launch-url-priority"] : ["Lookout", "lookout-launch-url-public"];
+  const body = launcherTemplate.replaceAll("__URL__", origin).replaceAll("__KEY__", key).replaceAll("__NAME__", name);
+  res.writeHead(200, {
+    "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
+    "Content-Disposition": `attachment; filename="${name}.html"`,
+  });
+  res.end(req.method === "HEAD" ? undefined : body);
+}
+
 async function handle(req, res) {
   const url = new URL(req.url, "http://x");
   res.setHeader("X-Robots-Tag", "noindex, nofollow");
@@ -523,6 +576,7 @@ async function handle(req, res) {
   }
   if (req.method !== "GET" && req.method !== "HEAD") return res.writeHead(405).end();
   if (publicFiles[url.pathname]) return sendFile(req, res, publicFiles[url.pathname]);
+  if (url.pathname === "/download/launcher") return sendLauncher(req, res);
   if (store.configured) await ready().catch(() => {});
   if (maintenanceText()) {
     if (url.pathname === "/") return sendFile(req, res, local("login.html"));
@@ -558,7 +612,7 @@ server.on("upgrade", async (req, socket, head) => {
   const me = req.url === "/wisp/" && sameSite(req) ? await whoIs(req).catch(() => null) : null;
   if (!me || maintenanceText()) return socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
   const set = live.get(me.id) || new Set();
-  if (!PRIVATE && set.size >= tunnelLimit(me.id)) return socket.end("HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n");
+  if (!ROOMY && set.size >= tunnelLimit(me.id)) return socket.end("HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n");
   set.add(socket);
   live.set(me.id, set);
   store.touchSeen(me.id).catch(() => {});
@@ -571,24 +625,39 @@ server.on("upgrade", async (req, socket, head) => {
   wisp.routeRequest(req, socket, head);
 });
 
+// The priority site signs people out soon after the owner takes their access away.
+if (PRIORITY) setInterval(async () => {
+  try {
+    priorityAt = 0;
+    for (const id of [...live.keys()]) if (!(await hasPriority(id))) { await kick(id); for (const ws of bridge.clients) if (ws.me === id) ws.close(4003, "gone"); }
+  } catch {}
+}, 20_000).unref();
+
 // ---------- chat connections ----------
 const refuse = (socket, code = "403 Forbidden") => socket.end(`HTTP/1.1 ${code}\r\nConnection: close\r\n\r\n`);
 const bridge = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
 async function chatUpgrade(req, socket, head) {
   if (chat) {
-    const byKey = ADMIN_KEY.length >= 16 && same(keyHash(req.headers["x-admin-key"] || ""), keyHash(ADMIN_KEY));
-    if (byKey) return chat.upgrade(req, socket, head, 0, String(req.headers["x-owner-name"] || "Owner"));
+    const byKey = keyOk() && same(keyHash(req.headers["x-admin-key"] || ""), keyHash(ADMIN_KEY));
+    if (byKey) {
+      // The priority site passes its people through as themselves; the private site passes the owner.
+      const as = Number(req.headers["x-chat-user"]);
+      if (Number.isSafeInteger(as) && as > 0) return chat.upgrade(req, socket, head, as);
+      return chat.upgrade(req, socket, head, 0, String(req.headers["x-owner-name"] || "Owner"));
+    }
     const me = sameSite(req) ? await whoIs(req).catch(() => null) : null;
     if (!me || maintenanceText()) return refuse(socket);
     return chat.upgrade(req, socket, head, me.id);
   }
-  // Private site: pass the owner's connection through to the friends' site.
-  const me = PRIVATE && sameSite(req) ? await whoIs(req).catch(() => null) : null;
-  if (!me || !isOwner(me.username) || !chatOn()) return refuse(socket);
+  // Private and priority sites: pass the connection through to the friends' site.
+  const me = ROOMY && sameSite(req) ? await whoIs(req).catch(() => null) : null;
+  if (!me || !isOwner(me.username) || !chatOn() || maintenanceText()) return refuse(socket);
   bridge.handleUpgrade(req, socket, head, (browser) => {
+    browser.me = me.id;
     browser.on("error", () => {});
     const up = new WebSocket(FRIENDS_SITE.replace(/^http/, "ws") + "/chat/ws", {
-      headers: { "X-Admin-Key": ADMIN_KEY, "X-Owner-Name": OWNER }, handshakeTimeout: 60_000, maxPayload: 4 * 1024 * 1024,
+      headers: PRIVATE ? { "X-Admin-Key": ADMIN_KEY, "X-Owner-Name": OWNER } : { "X-Admin-Key": ADMIN_KEY, "X-Chat-User": String(me.id) },
+      handshakeTimeout: 60_000, maxPayload: 4 * 1024 * 1024,
     });
     const waiting = [];
     up.on("error", () => {});
@@ -605,7 +674,7 @@ async function chatUpgrade(req, socket, head) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
   server.listen(PORT, "0.0.0.0", () => {
-    console.log(`Running on port ${PORT} as ${PRIVATE ? `a private copy for ${OWNER}` : "an open copy"}`);
+    console.log(`Running on port ${PORT} as ${PRIVATE ? `a private copy for ${OWNER}` : PRIORITY ? "the priority copy" : "an open copy"}`);
     if (!store.configured) console.log("No database yet. Add an environment variable named DATABASE_URL.");
   });
 }

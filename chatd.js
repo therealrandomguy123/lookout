@@ -1,6 +1,7 @@
 // Lookout chat: one shared server with channels that everyone is in, plus group chats.
 // It runs on the open (friends') site. The owner joins from the private site, which
 // passes their connection through with the admin key; the owner is person number 0.
+import crypto from "node:crypto";
 import { WebSocketServer } from "ws";
 
 const RANK = { owner: 4, admin: 3, mod: 2, member: 1 };
@@ -10,6 +11,7 @@ const GROUPS_PER_PERSON = 25;
 const PAGE = 50;
 const KEEP = 5000; // newest messages kept per channel or group chat
 const SYSTEM = -1; // author of "so-and-so joined" lines
+const ANON = -2; // what everyone but the owner sees instead of an anonymous person's number
 const OWNER_ID = 0;
 const MUTES = [0, 5, 60, 1440, 10080]; // minutes
 const emojiOk = (e) => typeof e === "string" && e.length > 0 && e.length <= 16 && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(e) && !/[<>&"'\s]/.test(e);
@@ -32,7 +34,7 @@ const RULES = `Welcome! A few rules so this stays fun for everyone:
 4. Keep it appropriate for everyone.
 5. If something's wrong, use Report on the message. Mods and the owner have the final say.`;
 
-export function makeChat({ query: q }) {
+export function makeChat({ query: q, secret = () => null, onPriority = async () => {}, priorityIds = async () => new Set() }) {
   let starting = null;
   function ready() {
     starting ??= (async () => {
@@ -60,6 +62,10 @@ export function makeChat({ query: q }) {
         id serial primary key, message_id bigint, reporter int not null, author int not null, text text not null,
         room text not null, created_at timestamptz not null default now(), unique (message_id, reporter))`);
       await q(`create table if not exists chat_blocks (user_id int not null, blocked int not null, primary key (user_id, blocked))`);
+      await q(`alter table chat_messages add column if not exists anon boolean not null default false`);
+      await q(`alter table chat_reactions add column if not exists anon boolean not null default false`);
+      await q(`alter table chat_people add column if not exists anon boolean not null default false`);
+      await q(`alter table chat_reports add column if not exists anon boolean not null default false`);
       if (!(await q("select 1 from chat_channels limit 1")).rowCount) {
         let pos = 0;
         for (const [category, name, topic, locked] of SEED) {
@@ -78,21 +84,33 @@ export function makeChat({ query: q }) {
   async function loadPeople(force = false) {
     if (!force && Date.now() - peopleAt < 60_000) return;
     const users = (await q("select id, username from users")).rows;
-    const extra = new Map((await q("select user_id, role, muted_until, banned from chat_people")).rows.map((r) => [r.user_id, r]));
+    const extra = new Map((await q("select user_id, role, muted_until, banned, anon from chat_people")).rows.map((r) => [r.user_id, r]));
     const ownerName = (await q("select value from meta where name = 'chat_owner'")).rows[0]?.value;
     people.clear();
-    if (ownerName) people.set(OWNER_ID, { id: OWNER_ID, name: ownerName, role: "owner", mutedUntil: 0, banned: false });
+    const ownerAnon = !!extra.get(OWNER_ID)?.anon;
+    if (ownerName) people.set(OWNER_ID, { id: OWNER_ID, name: ownerName, role: "owner", mutedUntil: 0, banned: false, anon: ownerAnon });
     for (const u of users) {
       const x = extra.get(u.id);
-      people.set(u.id, { id: u.id, name: u.username, role: RANK[x?.role] && x.role !== "owner" ? x.role : "member", mutedUntil: x?.muted_until ? +x.muted_until : 0, banned: !!x?.banned });
+      people.set(u.id, { id: u.id, name: u.username, role: RANK[x?.role] && x.role !== "owner" ? x.role : "member", mutedUntil: x?.muted_until ? +x.muted_until : 0, banned: !!x?.banned, anon: !!x?.anon });
     }
     peopleAt = Date.now();
   }
   const rank = (id) => RANK[people.get(id)?.role] || 0;
-  const pub = (p) => ({ id: p.id, name: p.name, role: p.role, online: online.has(p.id), muted: p.mutedUntil > Date.now() ? p.mutedUntil : 0, banned: p.banned });
-  const savePerson = (p) => q(`insert into chat_people (user_id, role, muted_until, banned) values ($1,$2,$3,$4)
-    on conflict (user_id) do update set role = excluded.role, muted_until = excluded.muted_until, banned = excluded.banned`,
-    [p.id, p.role, p.mutedUntil ? new Date(p.mutedUntil) : null, p.banned]);
+  // Anonymous people look offline to everyone except themselves and the owner.
+  const sees = (viewer, id) => viewer === id || viewer === OWNER_ID;
+  const pub = (p, viewer) => ({
+    id: p.id, name: p.name, role: p.role, online: online.has(p.id) && (!p.anon || sees(viewer, p.id)),
+    muted: p.mutedUntil > Date.now() ? p.mutedUntil : 0, banned: p.banned, ...(sees(viewer, p.id) && p.anon ? { anon: true } : {}),
+  });
+  const savePerson = (p) => q(`insert into chat_people (user_id, role, muted_until, banned, anon) values ($1,$2,$3,$4,$5)
+    on conflict (user_id) do update set role = excluded.role, muted_until = excluded.muted_until, banned = excluded.banned, anon = excluded.anon`,
+    [p.id, p.role, p.mutedUntil ? new Date(p.mutedUntil) : null, p.banned, !!p.anon]);
+  // A tag like "Anonymous 4821" that stays the same for one person for one day.
+  function tagOf(id) {
+    const day = new Date().toISOString().slice(0, 10);
+    const h = crypto.createHmac("sha256", secret() || "lookout").update(`anon:${id}:${day}`).digest();
+    return String(1000 + (h.readUInt32BE(0) % 9000));
+  }
 
   // ---------- rooms ----------
   let channels = [];
@@ -128,15 +146,20 @@ export function makeChat({ query: q }) {
   const sockets = new Set();
   const online = new Map(); // person id -> number of open connections
   const sendTo = (ws, msg) => { if (ws.readyState === 1) ws.send(JSON.stringify(msg)); };
+  // msg can be a function that builds what each person sees (for anonymous messages).
   function tell(r, msg, except) {
-    const text = JSON.stringify(msg);
+    const text = typeof msg === "function" ? null : JSON.stringify(msg);
     for (const ws of sockets) {
       if (ws === except || ws.readyState !== 1) continue;
       if (r.kind === "g" && !r.group.members.has(ws.me)) continue;
-      ws.send(text);
+      if (text) ws.send(text);
+      else { const m = msg(ws.me); if (m) ws.send(JSON.stringify(m)); }
     }
   }
-  const tellAll = (msg) => { const text = JSON.stringify(msg); for (const ws of sockets) if (ws.readyState === 1) ws.send(text); };
+  const tellAll = (msg) => {
+    const text = typeof msg === "function" ? null : JSON.stringify(msg);
+    for (const ws of sockets) if (ws.readyState === 1) ws.send(text || JSON.stringify(msg(ws.me)));
+  };
   const tellPerson = (id, msg) => { for (const ws of sockets) if (ws.me === id) sendTo(ws, msg); };
   const tellMods = (msg) => { for (const ws of sockets) if (rank(ws.me) >= RANK.mod) sendTo(ws, msg); };
 
@@ -144,29 +167,50 @@ export function makeChat({ query: q }) {
   async function shape(rows, me) {
     if (!rows.length) return [];
     const ids = rows.map((r) => r.id);
-    const reacts = (await q("select message_id, user_id, emoji from chat_reactions where message_id = any($1::bigint[])", [ids])).rows;
+    const reacts = (await q("select message_id, user_id, emoji, anon from chat_reactions where message_id = any($1::bigint[])", [ids])).rows;
     const replyIds = [...new Set(rows.map((r) => r.reply_to).filter(Boolean))];
-    const replies = replyIds.length ? new Map((await q("select id, author, text from chat_messages where id = any($1::bigint[])", [replyIds])).rows.map((r) => [String(r.id), r])) : new Map();
+    const replies = replyIds.length ? new Map((await q("select id, author, text, anon from chat_messages where id = any($1::bigint[])", [replyIds])).rows.map((r) => [String(r.id), r])) : new Map();
     return rows.map((r) => {
-      const reactions = {};
-      for (const x of reacts) if (String(x.message_id) === String(r.id)) (reactions[x.emoji] ||= []).push(x.user_id);
+      const reactions = {}, hidden = {};
+      for (const x of reacts) if (String(x.message_id) === String(r.id)) {
+        (reactions[x.emoji] ||= []).push(x.user_id);
+        if (x.anon) (hidden[x.emoji] ||= []).push(x.user_id);
+      }
       const rep = r.reply_to ? replies.get(String(r.reply_to)) : null;
       return {
         id: Number(r.id), room: r.channel_id ? "c" + r.channel_id : "g" + r.group_id, author: r.author, text: r.text,
-        at: +r.created_at, edited: r.edited_at ? +r.edited_at : 0, reactions,
-        reply: r.reply_to ? (rep ? { id: Number(rep.id), author: rep.author, text: rep.text.slice(0, 140) } : { id: Number(r.reply_to), gone: true }) : null,
+        at: +r.created_at, edited: r.edited_at ? +r.edited_at : 0, reactions, anon: !!r.anon, hidden,
+        reply: r.reply_to ? (rep ? { id: Number(rep.id), author: rep.author, anon: !!rep.anon, text: rep.text.slice(0, 140) } : { id: Number(r.reply_to), gone: true }) : null,
       };
     });
+  }
+  // What one person is allowed to see of a message.
+  function view(m, viewer) {
+    const out = { ...m, reactions: {} };
+    delete out.hidden;
+    for (const [emoji, users] of Object.entries(m.reactions)) {
+      const masked = m.hidden[emoji] || [];
+      out.reactions[emoji] = users.map((u) => (masked.includes(u) && !sees(viewer, u) ? ANON : u));
+    }
+    if (m.anon) {
+      out.anonTag = tagOf(m.author);
+      if (!sees(viewer, m.author)) out.author = ANON;
+    }
+    if (m.reply?.anon) {
+      out.reply = { ...m.reply, anonTag: tagOf(m.reply.author) };
+      if (!sees(viewer, m.reply.author)) out.reply.author = ANON;
+    }
+    return out;
   }
   let inserts = 0;
   async function prune(r) {
     if (++inserts % 100) return;
     await q(`delete from chat_messages where ${col(r)} = $1 and id < coalesce((select id from chat_messages where ${col(r)} = $1 order by id desc offset $2 limit 1), 0)`, [r.id, KEEP]);
   }
-  async function post(r, author, text, replyTo = null) {
-    const row = (await q(`insert into chat_messages (${col(r)}, author, text, reply_to) values ($1,$2,$3,$4) returning *`, [r.id, author, text, replyTo])).rows[0];
+  async function post(r, author, text, replyTo = null, anon = false) {
+    const row = (await q(`insert into chat_messages (${col(r)}, author, text, reply_to, anon) values ($1,$2,$3,$4,$5) returning *`, [r.id, author, text, replyTo, anon])).rows[0];
     const [m] = await shape([row]);
-    tell(r, { t: "msg", m });
+    tell(r, (viewer) => ({ t: "msg", m: view(m, viewer) }));
     prune(r).catch(() => {});
     return m;
   }
@@ -187,7 +231,7 @@ export function makeChat({ query: q }) {
     await loadPeople(fresh);
     await loadChannels();
     const p = people.get(me);
-    if (fresh && p) tellAll({ t: "person", p: pub(p) });
+    if (fresh && p) tellAll((viewer) => ({ t: "person", p: pub(p, viewer) }));
     if (!p) return ws.close(4003, "unknown");
     if (p.banned) { sendTo(ws, { t: "banned" }); return ws.close(4003, "banned"); }
     ws.me = me;
@@ -196,7 +240,7 @@ export function makeChat({ query: q }) {
     sockets.add(ws);
     const was = online.get(me) || 0;
     online.set(me, was + 1);
-    if (!was) tellAll({ t: "presence", id: me, online: true });
+    if (!was) tellAll((viewer) => ({ t: "presence", id: me, online: !p.anon || sees(viewer, me) }));
     ws.on("close", () => {
       sockets.delete(ws);
       const n = (online.get(me) || 1) - 1;
@@ -226,7 +270,8 @@ export function makeChat({ query: q }) {
     const reads = Object.fromEntries((await q("select room, last_id from chat_reads where user_id = $1", [me])).rows.map((r) => [r.room, Number(r.last_id)]));
     const blocks = (await q("select blocked from chat_blocks where user_id = $1", [me])).rows.map((r) => r.blocked);
     const reports = rank(me) >= RANK.mod ? Number((await q("select count(*)::int as n from chat_reports")).rows[0].n) : 0;
-    sendTo(ws, { t: "init", me: pub(p), people: [...people.values()].map(pub), channels, groups, lasts, reads, blocks, reports });
+    const pri = me === OWNER_ID ? [...(await priorityIds())] : undefined;
+    sendTo(ws, { t: "init", me: pub(p, me), people: [...people.values()].map((x) => pub(x, me)), channels, groups, lasts, reads, blocks, reports, priority: pri });
   }
 
   // ---------- what people can do ----------
@@ -245,7 +290,7 @@ export function makeChat({ query: q }) {
         const before = Number(m.before) > 0 ? Number(m.before) : null;
         const rows = (await q(`select * from chat_messages where ${col(r)} = $1 ${before ? "and id < $3" : ""} order by id desc limit $2`,
           before ? [r.id, PAGE, before] : [r.id, PAGE])).rows.reverse();
-        return { msgs: await shape(rows), more: rows.length === PAGE };
+        return { msgs: (await shape(rows)).map((x) => view(x, me)), more: rows.length === PAGE };
       }
       case "send": {
         const r = await room(m.room, me);
@@ -265,7 +310,7 @@ export function makeChat({ query: q }) {
           const row = (await q(`select id from chat_messages where id = $1 and ${col(r)} = $2`, [Number(m.reply), r.id])).rows[0];
           replyTo = row ? row.id : null;
         }
-        const msg = await post(r, me, text, replyTo);
+        const msg = await post(r, me, text, replyTo, !!p.anon && r.kind === "c");
         await q(`insert into chat_reads values ($1,$2,$3) on conflict (user_id, room) do update set last_id = greatest(chat_reads.last_id, excluded.last_id)`, [me, r.key, msg.id]);
         return { id: msg.id };
       }
@@ -276,7 +321,7 @@ export function makeChat({ query: q }) {
         if (!row) throw no("You can only edit your own messages.");
         const [msg] = await shape([row]);
         const r = await room(msg.room, me);
-        if (r) tell(r, { t: "edit", m: msg });
+        if (r) tell(r, (viewer) => ({ t: "edit", m: view(msg, viewer) }));
         return;
       }
       case "delete": {
@@ -300,9 +345,16 @@ export function makeChat({ query: q }) {
         if (m.on) {
           const kinds = Number((await q("select count(distinct emoji)::int as n from chat_reactions where message_id = $1 and emoji <> $2", [row.id, m.emoji])).rows[0].n);
           if (kinds >= 20) throw no("That message has lots of reactions already.");
-          await q("insert into chat_reactions values ($1,$2,$3) on conflict do nothing", [row.id, me, m.emoji]);
-        } else await q("delete from chat_reactions where message_id = $1 and user_id = $2 and emoji = $3", [row.id, me, m.emoji]);
-        tell(r, { t: "react", id: Number(row.id), room: r.key, emoji: m.emoji, user: me, on: !!m.on });
+          await q("insert into chat_reactions (message_id, user_id, emoji, anon) values ($1,$2,$3,$4) on conflict do nothing", [row.id, me, m.emoji, !!p.anon && r.kind === "c"]);
+        } else {
+          const gone = (await q("delete from chat_reactions where message_id = $1 and user_id = $2 and emoji = $3 returning anon", [row.id, me, m.emoji])).rows[0];
+          if (!gone) return;
+          const hide = gone.anon;
+          tell(r, (viewer) => ({ t: "react", id: Number(row.id), room: r.key, emoji: m.emoji, user: hide && !sees(viewer, me) ? ANON : me, on: false }));
+          return;
+        }
+        const hide = !!p.anon && r.kind === "c";
+        tell(r, (viewer) => ({ t: "react", id: Number(row.id), room: r.key, emoji: m.emoji, user: hide && !sees(viewer, me) ? ANON : me, on: true }));
         return;
       }
       case "typing": {
@@ -310,7 +362,8 @@ export function makeChat({ query: q }) {
         const key = me + ":" + m.room;
         if (!r || Date.now() - (typingAt.get(key) || 0) < 2500) return;
         typingAt.set(key, Date.now());
-        tell(r, { t: "typing", room: r.key, id: me }, ws);
+        const hide = !!p.anon && r.kind === "c";
+        tell(r, (viewer) => ({ t: "typing", room: r.key, id: hide && !sees(viewer, me) ? ANON : me }), ws);
         return;
       }
       case "read": {
@@ -453,7 +506,7 @@ export function makeChat({ query: q }) {
           target.banned = !!m.on;
         }
         await savePerson(target);
-        tellAll({ t: "person", p: pub(target) });
+        tellAll((viewer) => ({ t: "person", p: pub(target, viewer) }));
         if (target.banned) for (const s of sockets) if (s.me === target.id) { sendTo(s, { t: "banned" }); s.close(4003, "banned"); }
         return;
       }
@@ -465,12 +518,12 @@ export function makeChat({ query: q }) {
         return;
       }
       case "report": {
-        const row = (await q("select id, channel_id, group_id, author, text from chat_messages where id = $1", [Number(m.id)])).rows[0];
+        const row = (await q("select id, channel_id, group_id, author, text, anon from chat_messages where id = $1", [Number(m.id)])).rows[0];
         if (!row) throw no("That message is gone.");
         const key = row.channel_id ? "c" + row.channel_id : "g" + row.group_id;
         if (!(await room(key, me))) throw no("You can't report that.");
         if (row.author === me) throw no("That's your own message.");
-        await q("insert into chat_reports (message_id, reporter, author, text, room) values ($1,$2,$3,$4,$5) on conflict do nothing", [row.id, me, row.author, row.text, key]);
+        await q("insert into chat_reports (message_id, reporter, author, text, room, anon) values ($1,$2,$3,$4,$5,$6) on conflict do nothing", [row.id, me, row.author, row.text, key, row.anon]);
         tellMods({ t: "reports", count: Number((await q("select count(*)::int as n from chat_reports")).rows[0].n) });
         return;
       }
@@ -478,7 +531,36 @@ export function makeChat({ query: q }) {
         if (myRank < RANK.mod) throw no("Only mods can see reports.");
         const rows = (await q("select r.*, exists (select 1 from chat_messages m where m.id = r.message_id) as still from chat_reports r order by id desc limit 100")).rows;
         const roomName = (key) => key[0] === "c" ? "#" + (channels.find((c) => "c" + c.id === key)?.name || "deleted") : "a group chat";
-        return { reports: rows.map((r) => ({ id: r.id, message: Number(r.message_id), reporter: r.reporter, author: r.author, text: r.text, where: roomName(r.room), at: +r.created_at, still: r.still })) };
+        return { reports: rows.map((r) => ({
+          id: r.id, message: Number(r.message_id), reporter: r.reporter, text: r.text, where: roomName(r.room), at: +r.created_at, still: r.still,
+          author: r.anon && me !== OWNER_ID ? ANON : r.author, anon: r.anon, anonTag: r.anon ? tagOf(r.author) : undefined,
+          canMute: rank(r.author) < myRank && people.has(r.author),
+        })) };
+      }
+      case "report.mute": { // time out whoever wrote a reported message, without showing mods who it is
+        if (myRank < RANK.mod) throw no("Only mods can handle reports.");
+        const r = (await q("select author from chat_reports where id = $1", [Number(m.id)])).rows[0];
+        const target = r && people.get(r.author);
+        if (!target) throw no("That person isn't here anymore.");
+        if (rank(target.id) >= myRank) throw no("You can only do that to people below you.");
+        target.mutedUntil = Date.now() + 60 * 60_000;
+        await savePerson(target);
+        tellAll((viewer) => ({ t: "person", p: pub(target, viewer) }));
+        return;
+      }
+      case "anon": {
+        p.anon = !!m.on;
+        await savePerson(p);
+        tellAll((viewer) => ({ t: "person", p: pub(p, viewer) }));
+        return;
+      }
+      case "priority": {
+        if (me !== OWNER_ID) throw no("Only the owner can give priority access.");
+        const target = people.get(Number(m.user));
+        if (!target || target.id === OWNER_ID) throw no("Pick someone else.");
+        await onPriority(target.id, !!m.on);
+        await priorityChanged(target.id, !!m.on);
+        return;
       }
       case "report.done": {
         if (myRank < RANK.mod) throw no("Only mods can handle reports.");
@@ -498,8 +580,15 @@ export function makeChat({ query: q }) {
     throw no("Unknown action.");
   }
 
+  async function priorityChanged(id, on) {
+    tellPerson(id, { t: "priority", on });
+    const ids = [...(await priorityIds())];
+    tellPerson(OWNER_ID, { t: "prioritylist", ids });
+  }
+
   return {
     ready,
+    priorityChanged(id, on) { priorityChanged(id, on).catch(() => {}); },
     // Called by the server once it knows who is connecting.
     upgrade(req, socket, head, me, ownerName) {
       wss.handleUpgrade(req, socket, head, async (ws) => {

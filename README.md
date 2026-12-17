@@ -79,6 +79,35 @@ The friends' site has a chat built in, like a small Discord server. Everyone wit
 
 You join from your private site as the owner. Your private site passes you through to the friends' site, so FRIENDS_SITE and ADMIN_KEY need to be set (the same ones the admin panel uses). Messages are saved in the friends' site database (the newest 5,000 per channel or group chat).
 
+## Three levels: owner, priority and public
+
+- **Owner** (your private site): only you, no limits, a server all to yourself.
+- **Priority**: a third copy, only for people you pick. No limits, shared by just those people. It uses the public site's accounts, so they sign in with the same username and password and keep their settings.
+- **Public** (your friends' site): everyone else, with the fair-use limits.
+
+**Set up the priority site (once):**
+
+1. Make a new free Render account with a different email. Each Render account gets its own free hours and bandwidth, so the priority site never shares them with the public one.
+2. In the new account choose **New**, then **Web Service**, and pick the same GitHub repository. Use Language `Node`, build command `npm install`, start command `npm start`, instance type `Free`, and the same region as your friends' site.
+3. Under **Environment**, add:
+   - `DATABASE_URL`: exactly the same as your friends' site
+   - `ADMIN_KEY`: exactly the same as your other two sites
+   - `SITE_MODE`: `priority`
+   - `FRIENDS_SITE`: your friends' site link, like `https://lookoutpublic.onrender.com`
+4. Create it and copy its link (like `https://lookoutpriority.onrender.com`).
+5. On your **friends' site** in Render, add `PRIORITY_SITE` with that link. Save.
+6. On your **private site** in Render, add `PRIORITY_SITE` with the same link. Save.
+
+**Give someone priority:** in the chat, click their name and choose **Give priority access**. You can also use **Give priority** in the admin panel's Friends' site tab. Within a few seconds their Lookout shows a pop-up with **Switch now** and **Download its launcher**. After that, a Priority access button stays on their start page and in Settings → Account. Removing priority signs them out of the priority site within about 20 seconds. Blocking someone also takes it away.
+
+## The download page
+
+Send people to your friends' site link with `/get` on the end, like `https://lookoutpublic.onrender.com/get`. It has a big Download the launcher button and three steps. The file it gives them already has the right address inside, so it opens your Lookout in a blank tab. Every site has its own `/get` page and launcher (Settings → Account → Download launcher).
+
+## Anonymous mode (chat)
+
+Press the mask button next to your name at the bottom-left of the chat. In channels your messages show as "Anonymous" plus a number that stays the same for that day, you look offline, and typing shows as "Someone". Group chats and DMs still show your name. Only you, as the owner, can see who's really behind anonymous messages. Mods can still delete them, and can time out the sender from Reports without finding out who it is.
+
 ## Handy extras
 
 - The buttons under the start-page search box search Google, DuckDuckGo, YouTube or Wikipedia directly.

@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Get Lookout</title>
+<link rel="icon" href="/icon.svg?v=__V__">
+<style>
+@font-face { font-family: Unbounded; src: url(/font-display.woff2?v=__V__) format("woff2"); font-weight: 200 900; font-display: swap; }
+@font-face { font-family: Onest; src: url(/font-text.woff2?v=__V__) format("woff2"); font-weight: 100 900; font-display: swap; }
+:root { --accent: #a97bff; --accent2: #e06bff; --on: #120a22; --ink: #f1ebff; --soft: #b9abdd; --glass: 36 20 74; --grad: linear-gradient(100deg, var(--accent), var(--accent2)); color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body { font: 400 17px/1.55 Onest, system-ui, sans-serif; color: var(--ink); background: #07040f; }
+#sky { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; }
+a { color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+header { display: flex; align-items: center; gap: .7rem; padding: 1.4rem clamp(1.2rem, 5vw, 3.5rem); }
+.mark { width: 2.2rem; height: 2.2rem; border-radius: 11px; background: var(--grad); position: relative; box-shadow: 0 6px 18px rgb(169 123 255 / .4); }
+.mark::after { content: ""; position: absolute; inset: .58rem; border-radius: 50%; border: 2.5px solid var(--on); border-right-color: transparent; transform: rotate(-35deg); }
+header b { font: 600 1.1rem Unbounded, sans-serif; letter-spacing: -.01em; }
+header nav { margin-left: auto; }
+header nav a { text-decoration: none; padding: .55rem 1rem; border-radius: 12px; border: 1px solid rgb(255 255 255 / .14); background: rgb(var(--glass) / .5); font-weight: 550; font-size: .95rem; }
+header nav a:hover { background: rgb(var(--glass) / .85); }
+main { width: min(62rem, 100% - 2.4rem); margin: 0 auto; padding: clamp(2.5rem, 9vh, 6rem) 0 4rem; }
+h1 { margin: 0; font: 500 clamp(2.6rem, 7.5vw, 5.2rem)/1.04 Unbounded, sans-serif; letter-spacing: -.045em; max-width: 13ch;
+  background: linear-gradient(90deg, #fff, #dccbff 55%, #ffb3ea); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 2px 16px rgb(0 0 0 / .5)); }
+.lead { margin: 1.3rem 0 2.2rem; max-width: 34rem; font-size: 1.15rem; color: var(--soft); text-shadow: 0 1px 10px rgb(0 0 0 / .8); }
+.ctas { display: flex; flex-wrap: wrap; gap: .8rem; align-items: center; }
+.big { display: inline-flex; align-items: center; gap: .7rem; height: 3.8rem; padding: 0 1.8rem 0 1.4rem; border-radius: 18px; background: var(--grad); color: var(--on); font-weight: 700; font-size: 1.1rem; text-decoration: none; box-shadow: 0 0 0 6px rgb(169 123 255 / .12), 0 20px 50px rgb(169 90 255 / .4); transition: transform .15s ease, filter .15s ease; }
+.big:hover { transform: translateY(-2px); filter: brightness(1.07); }
+.big svg { width: 1.4rem; height: 1.4rem; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.quiet { padding: .9rem 1.2rem; border-radius: 14px; color: var(--ink); font-weight: 550; text-decoration: none; }
+.quiet:hover { background: rgb(255 255 255 / .07); }
+.file { margin-top: .9rem; color: var(--soft); font-size: .9rem; }
+.steps { list-style: none; counter-reset: s; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin: 4.5rem 0 0; padding: 0; }
+.steps li { counter-increment: s; padding: 1.4rem 1.3rem 1.3rem; border-radius: 20px; background: rgb(var(--glass) / .72); border: 1px solid rgb(255 255 255 / .1); }
+.steps li::before { content: counter(s); display: grid; place-items: center; width: 2.2rem; height: 2.2rem; margin-bottom: .9rem; border-radius: 50%; background: rgb(169 123 255 / .2); color: #dccbff; font: 600 1rem Unbounded, sans-serif; }
+.steps h2 { margin: 0 0 .35rem; font: 600 1.05rem/1.3 Unbounded, sans-serif; letter-spacing: -.01em; }
+.steps p { margin: 0; color: var(--soft); font-size: .97rem; }
+.notes { margin-top: 2.4rem; display: grid; gap: .5rem; color: var(--soft); font-size: .93rem; max-width: 44rem; }
+.notes b { color: var(--ink); font-weight: 600; }
+.notes code { padding: .1rem .4rem; border-radius: 6px; background: rgb(0 0 0 / .35); color: var(--ink); font-size: .9em; }
+@media (max-width: 760px) { .steps { grid-template-columns: 1fr; margin-top: 3rem; } }
+</style>
+</head>
+<body>
+<canvas id="sky" aria-hidden="true"></canvas>
+<header><span class="mark" aria-hidden="true"></span><b id="name">Lookout</b><nav><a href="/">Sign in</a></nav></header>
+<main>
+  <h1 id="title">A browser that lives in a tab.</h1>
+  <p class="lead" id="lead">Download the launcher, make a free account, and Lookout opens in a blank tab whenever you want it. Your settings and sites follow your account.</p>
+  <div class="ctas">
+    <a class="big" id="download" href="/download/launcher" download><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/></svg>Download the launcher</a>
+    <a class="quiet" href="/">Open Lookout in this tab</a>
+  </div>
+  <p class="file" id="file">A small file called Lookout.html. No install needed.</p>
+  <ol class="steps">
+    <li><h2>Download the launcher</h2><p>Press the button above. The file goes to your Downloads folder.</p></li>
+    <li><h2>Open the file</h2><p>Double-click it. Lookout starts inside a blank tab, so the address stays hidden.</p></li>
+    <li><h2 id="step3">Make an account</h2><p id="step3text">Pick a username and password. That's it, you're in.</p></li>
+  </ol>
+  <div class="notes">
+    <p><b>On a Chromebook?</b> Open the Files app, go to Downloads, and click <code>Lookout.html</code>.</p>
+    <p><b>Lookout slow to start?</b> If nobody's used it for a while, the first visit can take up to a minute while it wakes up.</p>
+    <p><b>Launcher won't open?</b> You can always go straight to <a id="addr" href="/"></a></p>
+  </div>
+</main>
+<script src="/sky.js?v=__V__"></script>
+<script>
+  "use strict";
+  Sky.start(document.getElementById("sky"), { spot: [0.78, 0.62] });
+  const addr = document.getElementById("addr");
+  addr.textContent = location.host;
+  fetch("/api/state").then((r) => r.json()).then((s) => {
+    if (s.priority) {
+      document.title = "Get Lookout Priority";
+      document.getElementById("name").textContent = "Lookout Priority";
+      document.getElementById("file").textContent = "A small file called Lookout Priority.html. No install needed.";
+      document.getElementById("step3").textContent = "Sign in";
+      document.getElementById("step3text").textContent = "Use the same username and password as the public Lookout.";
+    } else if (!s.signupOpen) {
+      document.getElementById("step3").textContent = "Sign in";
+      document.getElementById("step3text").textContent = "Sign-ups are closed right now, so use an account you already have.";
+    }
+  }).catch(() => {});
+</script>
+</body>
+</html>

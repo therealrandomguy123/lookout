@@ -245,3 +245,7 @@ body.loading #app { opacity: 0; }
   #headactions .chip span { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .dots i, .msg.flash { animation: none; } }
+.av.anon { background: repeating-linear-gradient(135deg, hsl(var(--h) 20% 30%), hsl(var(--h) 20% 30%) 4px, hsl(var(--h) 20% 24%) 4px 8px); }
+.role.anon { color: var(--soft); border-color: var(--line); background: rgb(255 255 255 / .05); font-weight: 600; }
+#mecard.anon { background: repeating-linear-gradient(135deg, rgb(0 0 0 / .18), rgb(0 0 0 / .18) 8px, rgb(255 255 255 / .03) 8px 16px); }
+#anonbtn[aria-pressed="true"] { color: var(--on-accent); background: var(--grad); }

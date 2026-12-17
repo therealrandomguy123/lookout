@@ -34,6 +34,8 @@ const ICONS = {
   clock: "M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14M10 6.500V10l2.500 1.500",
   chat: "M3.500 4.500h13v9H9l-4 3v-3H3.500z",
   up: "M10 15V5M5.500 9.500 10 5l4.500 4.500",
+  mask: "M3 8.500c0-1.400 1-2.500 2.500-2.500h9c1.500 0 2.500 1.100 2.500 2.500 0 3-2 5-4 5-1.200 0-2-.8-3-2-1 1.200-1.800 2-3 2-2 0-4-2-4-5zM6.500 9h1M12.500 9h1",
+  bolt: "M11 2.500 4.500 11h5l-1 6.500L15 9h-5z",
   down: "M10 5v10M5.500 10.500 10 15l4.500-4.500",
 };
 const svg = (name) => `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
@@ -51,6 +53,7 @@ const ROLE_NAME = { owner: "Owner", admin: "Admin", mod: "Mod" };
 const S = {
   me: null, people: new Map(), channels: [], groups: new Map(), lasts: {}, reads: {}, blocks: new Set(), reports: 0,
   room: null, rooms: new Map(), typing: new Map(), mode: null, // mode: { kind: "reply"|"edit", id }
+  priority: new Set(), // owner only: who has priority access
   shown: new Set(), view: "chat",
 };
 let ws = null, rid = 0, tries = 0, gone = false;
@@ -132,6 +135,7 @@ function on(m) {
       S.channels = m.channels;
       S.groups = new Map(m.groups.map((g) => [g.id, g]));
       S.lasts = m.lasts; S.reads = m.reads; S.blocks = new Set(m.blocks); S.reports = m.reports;
+      S.priority = new Set(m.priority || []);
       S.rooms.clear(); // anything could have changed while we were away
       document.body.classList.remove("loading");
       let want = S.room;
@@ -171,8 +175,8 @@ function on(m) {
       const msg = S.rooms.get(m.room)?.list.find((x) => x.id === m.id);
       if (!msg) return;
       const list = (msg.reactions[m.emoji] ||= []);
-      if (m.on && !list.includes(m.user)) list.push(m.user);
-      if (!m.on) msg.reactions[m.emoji] = list.filter((u) => u !== m.user);
+      if (m.on && (m.user === -2 || !list.includes(m.user))) list.push(m.user);
+      if (!m.on) { const i = list.indexOf(m.user); if (i >= 0) list.splice(i, 1); }
       if (!msg.reactions[m.emoji].length) delete msg.reactions[m.emoji];
       if (m.room === S.room) drawFeed();
       return;
@@ -223,17 +227,30 @@ function on(m) {
       return;
     }
     case "banned": S.banned = true; return;
+    case "prioritylist": S.priority = new Set(m.ids); return;
+    case "priority": {
+      toast(m.on ? "You got priority access! Your Lookout will show you how to switch." : "Your priority access was removed.");
+      try { if (embedded) window.parent.lookoutPriorityNow?.(); } catch {}
+      return;
+    }
   }
 }
 
 // ---------- helpers ----------
-const person = (id) => S.people.get(id) || { id, name: id === -1 ? "Lookout" : "Deleted account", role: "member", online: false };
+const person = (id) => S.people.get(id) || { id, name: id === -1 ? "Lookout" : id === -2 ? "Anonymous" : "Deleted account", role: "member", online: false };
+// Who a message shows as. Anonymous people stay hidden from everyone except themselves and the owner.
+const ANON = -2;
+function authorOf(m, field = m) {
+  if (field.author === ANON) return { id: ANON, name: `Anonymous ${field.anonTag || ""}`.trim(), role: "member", online: false, anon: true, tag: field.anonTag };
+  const p = person(field.author);
+  return field.anon ? { ...p, realAnon: true } : p;
+}
 const rankOf = (id) => RANK[person(id).role] || 0;
 const myRank = () => RANK[S.me?.role] || 1;
 function hue(name) { let n = 0; for (const ch of String(name)) n = (n * 31 + ch.codePointAt(0)) % 360; return n; }
 function avatar(p, size = "", presence = false) {
-  const a = el("span", { className: `av ${size}${presence ? (p.online ? " on" : " off") : ""}`, textContent: ([...String(p.name).trim()][0] || "?").toUpperCase() });
-  a.style.setProperty("--h", hue(p.name));
+  const a = el("span", { className: `av ${size}${presence ? (p.online ? " on" : " off") : ""}${p.anon ? " anon" : ""}`, textContent: p.anon ? "?" : ([...String(p.name).trim()][0] || "?").toUpperCase() });
+  a.style.setProperty("--h", hue(p.anon ? p.tag || "anon" : p.name));
   a.setAttribute("aria-hidden", "true");
   return a;
 }
@@ -304,12 +321,27 @@ function openLink(url) {
   window.open(url, "_blank", "noopener");
 }
 
+async function toggleAnon() {
+  const on = !S.me.anon;
+  try {
+    await call("anon", { on });
+    S.me.anon = on;
+    drawMe(); drawHead();
+    toast(on ? "You're anonymous. In channels your name is hidden and you look offline. Group chats still show your name." : "Anonymous mode is off. People can see your name again.");
+  } catch (e) { fail(e); }
+}
+
 // ---------- drawing: the left side ----------
 function drawMe() {
   if (!S.me) return;
   const p = S.me;
   const card = $("mecard");
-  card.replaceChildren(avatar({ ...p, online: true }, "sm", true), el("div", {}, nameEl(p, "b"), el("small", { textContent: ROLE_NAME[p.role] ? `${ROLE_NAME[p.role]} · Online` : "Online" })));
+  const status = p.anon ? "Anonymous in channels" : ROLE_NAME[p.role] ? `${ROLE_NAME[p.role]} · Online` : "Online";
+  const mask = iconBtn("mask", p.anon ? "Turn off anonymous mode" : "Go anonymous", () => toggleAnon());
+  mask.setAttribute("aria-pressed", !!p.anon);
+  mask.id = "anonbtn";
+  card.replaceChildren(avatar({ ...p, online: true }, "sm", true), el("div", {}, nameEl(p, "b"), el("small", { textContent: status })), mask);
+  card.classList.toggle("anon", !!p.anon);
   const n = [...S.people.values()].filter((x) => x.online).length;
   $("count").textContent = `${S.people.size} members, ${n} online`;
 }
@@ -383,7 +415,7 @@ function drawHead() {
   const c = info.channel;
   const canPost = !(c?.locked && myRank() < RANK.admin);
   $("input").disabled = $("sendbtn").disabled = !canPost;
-  $("input").placeholder = !canPost ? "Only admins can post here" : `Message ${info.kind === "c" ? "#" + c.name : info.title}${c?.slowmode && myRank() < RANK.mod ? ` · slow mode ${c.slowmode}s` : ""}`;
+  $("input").placeholder = !canPost ? "Only admins can post here" : `Message ${info.kind === "c" ? "#" + c.name : info.title}${info.kind === "c" && S.me.anon ? " anonymously" : ""}${c?.slowmode && myRank() < RANK.mod ? ` · slow mode ${c.slowmode}s` : ""}`;
   document.title = `${info.kind === "c" ? "#" + info.title : info.title} - Chat`;
   updateTitle();
 }
@@ -436,7 +468,7 @@ function drawFeed({ keepBottom = false, keepTop = false } = {}) {
   let prev = null;
   for (const m of r?.list || []) {
     if (!prev || new Date(prev.at).toDateString() !== new Date(m.at).toDateString()) items.push(el("li", { className: "day", textContent: fmtDay(m.at) }));
-    const cont = prev && prev.author === m.author && m.author !== -1 && !m.reply && m.at - prev.at < 7 * 60_000 && new Date(prev.at).toDateString() === new Date(m.at).toDateString() && prev.author !== -1;
+    const cont = prev && prev.author === m.author && (prev.anonTag || "") === (m.anonTag || "") && m.author !== -1 && !m.reply && m.at - prev.at < 7 * 60_000 && new Date(prev.at).toDateString() === new Date(m.at).toDateString() && prev.author !== -1;
     items.push(messageEl(m, cont));
     prev = m;
   }
@@ -446,7 +478,7 @@ function drawFeed({ keepBottom = false, keepTop = false } = {}) {
   $("jump").hidden = atBottom();
 }
 function messageEl(m, cont) {
-  const p = person(m.author);
+  const p = authorOf(m);
   if (m.author === -1) {
     const li = el("li", { className: "msg system", innerHTML: svg("info") });
     li.append(el("span", { textContent: m.text }), el("time", { textContent: fmtTime(m.at) }));
@@ -459,7 +491,7 @@ function messageEl(m, cont) {
     const rp = el("div", { className: "replyto" });
     if (m.reply.gone) rp.append(el("span", { textContent: "Original message was deleted" }));
     else {
-      const rauth = person(m.reply.author);
+      const rauth = authorOf(m, m.reply);
       rp.append(avatar(rauth, "xs"), nameEl(rauth), el("span", { textContent: S.blocks.has(m.reply.author) ? "Blocked message" : m.reply.text.replace(/\s+/g, " ") }));
       rp.onclick = () => jumpTo(m.reply.id);
     }
@@ -468,14 +500,15 @@ function messageEl(m, cont) {
   if (cont) li.append(el("span", { className: "side", textContent: fmtTime(m.at) }));
   else {
     const av = avatar(p);
-    av.onclick = () => profileCard(p.id, av);
+    av.onclick = () => (p.anon ? anonCard(p, av) : profileCard(p.id, av));
     li.append(av);
   }
   const body = el("div", { className: "body" });
   if (!cont) {
     const n = nameEl(p);
-    n.onclick = () => profileCard(p.id, n);
-    body.append(el("div", { className: "top" }, n, roleEl(p), el("time", { textContent: fmtWhen(m.at), title: new Date(m.at).toLocaleString() })));
+    n.onclick = () => (p.anon ? anonCard(p, n) : profileCard(p.id, n));
+    const chip = p.realAnon ? el("span", { className: "role anon", textContent: m.author === S.me.id ? "Sent anonymously" : `Anonymous ${m.anonTag}`, title: "Only you can see who this is" }) : null;
+    body.append(el("div", { className: "top" }, n, p.anon ? null : roleEl(p), chip, el("time", { textContent: fmtWhen(m.at), title: new Date(m.at).toLocaleString() })));
   }
   const text = el("div", { className: "text" });
   if (hiddenMsg) {
@@ -491,7 +524,7 @@ function messageEl(m, cont) {
   for (const [emoji, users] of Object.entries(m.reactions || {})) {
     if (!users.length) continue;
     const mine = users.includes(S.me.id);
-    const b = el("button", { type: "button", className: "react" + (mine ? " mine" : ""), title: users.map((u) => person(u).name).join(", ") }, emoji, el("b", { textContent: users.length }));
+    const b = el("button", { type: "button", className: "react" + (mine ? " mine" : ""), title: users.map((u) => (u === ANON ? "Anonymous" : person(u).name)).join(", ") }, emoji, el("b", { textContent: users.length }));
     b.setAttribute("aria-pressed", mine);
     b.onclick = () => call("react", { id: m.id, emoji, on: !mine }).catch(fail);
     reacts.append(b);
@@ -534,7 +567,7 @@ function jumpTo(id) {
 function drawTyping() {
   const now = Date.now();
   const tm = S.typing.get(S.room);
-  const who = tm ? [...tm].filter(([id, until]) => until > now && id !== S.me?.id).map(([id]) => person(id).name) : [];
+  const who = tm ? [...tm].filter(([id, until]) => until > now && id !== S.me?.id).map(([id]) => (id === ANON ? "Someone" : person(id).name)) : [];
   const box = $("typing");
   if (!who.length) return box.replaceChildren();
   const dots = el("span", { className: "dots" }, el("i"), el("i"), el("i"));
@@ -728,7 +761,7 @@ function profileCard(id, anchor) {
   if (!S.people.has(id)) return;
   pop.className = "card";
   const head = el("div", { className: "head" }, avatar(p, "big", true), el("div", {}, nameEl(p, "b"), " ", roleEl(p)),
-    el("small", { textContent: (p.online ? "Online" : "Offline") + (p.muted > Date.now() ? ` · Timed out until ${fmtTime(p.muted)}` : "") }));
+    el("small", { textContent: (p.online ? "Online" : "Offline") + (p.muted > Date.now() ? ` · Timed out until ${fmtTime(p.muted)}` : "") + (S.me.role === "owner" && S.priority.has(id) ? " · Has priority access" : "") }));
   const kids = [head];
   const add = (icon, label, fn, cls) => {
     const b = el("button", { type: "button", className: "item" + (cls ? " " + cls : ""), innerHTML: svg(icon) });
@@ -738,6 +771,13 @@ function profileCard(id, anchor) {
   };
   if (id !== S.me.id) {
     add("chat", "Message", () => startDm(id));
+    if (S.me.role === "owner") {
+      const has = S.priority.has(id);
+      add("bolt", has ? "Remove priority access" : "Give priority access", () => call("priority", { user: id, on: !has }).then(() => {
+        if (has) S.priority.delete(id); else S.priority.add(id);
+        toast(has ? `${p.name} no longer has priority access` : `${p.name} has priority access now. Their Lookout will offer to switch them over.`);
+      }).catch(fail));
+    }
     const g = S.room?.[0] === "g" ? S.groups.get(Number(S.room.slice(1))) : null;
     if (g && g.owner === S.me.id && g.members.includes(id)) add("leave", "Remove from group", () => call("group.remove", { id: g.id, user: id }).catch(fail), "danger");
     add("block", S.blocks.has(id) ? "Unblock" : "Block", () => toggleBlock(id));
@@ -757,6 +797,12 @@ function profileCard(id, anchor) {
     }
   }
   pop.replaceChildren(...kids);
+  place(anchor);
+}
+function anonCard(p, anchor) {
+  pop.className = "card";
+  pop.replaceChildren(el("div", { className: "head" }, avatar(p, "big"), el("div", {}, nameEl(p, "b")),
+    el("small", { textContent: "This person is posting anonymously. If they break the rules, report the message and the mods can deal with it." })));
   place(anchor);
 }
 function timeoutMenu(id, anchor) {
@@ -913,14 +959,14 @@ async function showReports() {
   if (S.view !== "reports") return;
   const kids = [el("h2", { id: "reportstitle", textContent: "Reports" }), el("p", { textContent: list.length ? "Delete the message if it breaks the rules, or dismiss the report." : "Nothing reported right now." })];
   for (const r of list) {
-    const author = person(r.author);
+    const author = r.author === ANON ? { id: ANON, name: `Anonymous ${r.anonTag}`, role: "member" } : person(r.author);
     const card = el("div", { className: "report" },
-      el("div", {}, nameEl(author, "b"), el("small", { textContent: `  in ${r.where} · ${fmtWhen(r.at)} · reported by ${person(r.reporter).name}` })),
+      el("div", {}, nameEl(author, "b"), el("small", { textContent: `${r.anon && r.author !== ANON ? ` (posted anonymously as ${r.anonTag})` : ""}  in ${r.where} · ${fmtWhen(r.at)} · reported by ${person(r.reporter).name}` })),
       el("div", { className: "text", textContent: r.text }));
     const row = el("div", { className: "row" });
     if (r.still) row.append(el("button", { type: "button", className: "btn danger", textContent: "Delete message", onclick: () => call("report.done", { id: r.id, remove: true }).then(showReports, fail) }));
     else row.append(el("small", { textContent: "Already deleted" }));
-    if (S.people.has(r.author) && rankOf(r.author) < myRank()) row.append(el("button", { type: "button", className: "btn", textContent: "Time out 1 hour", onclick: () => call("mute", { user: r.author, minutes: 60 }).then(() => toast(`${author.name} is timed out for 1 hour`), fail) }));
+    if (r.canMute) row.append(el("button", { type: "button", className: "btn", textContent: "Time out 1 hour", onclick: () => call("report.mute", { id: r.id }).then(() => toast(`${author.name} is timed out for 1 hour`), fail) }));
     row.append(el("button", { type: "button", className: "btn", textContent: "Dismiss", onclick: () => call("report.done", { id: r.id }).then(showReports, fail) }));
     card.append(row);
     kids.push(card);

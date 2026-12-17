@@ -489,3 +489,11 @@ kbd { display: inline-block; min-width: 1.600rem; padding: .1rem .45rem; border-
 #stage iframe.internal { background: var(--deep); }
 .tab .inner { display: grid; place-items: center; flex: none; width: 1.050rem; height: 1.050rem; color: var(--accent); }
 .tab .inner svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.800; stroke-linecap: round; stroke-linejoin: round; }
+.pill.hot { color: var(--on-accent); background: var(--grad); border-color: transparent; font-weight: 650; box-shadow: 0 8px 24px rgb(from var(--accent2) r g b / .4); }
+.pill.hot:hover { color: var(--on-accent); background: var(--grad); filter: brightness(1.08); }
+#ask.priority { width: min(30rem, calc(100vw - 2rem)); }
+.prihead { width: 3rem; height: 3rem; border-radius: 14px; display: grid; place-items: center; background: var(--grad); color: var(--on-accent); margin-bottom: .9rem; }
+.prihead svg { width: 1.500rem; height: 1.500rem; fill: none; stroke: currentColor; stroke-width: 1.900; stroke-linejoin: round; }
+.steps { margin: .9rem 0 1.200rem; padding-left: 1.200rem; color: var(--ink); line-height: 1.6; }
+#ask.priority .row { flex-wrap: wrap; }
+.tag.pri { background: linear-gradient(100deg, rgb(from var(--accent) r g b / .35), rgb(from var(--accent2) r g b / .35)); color: #fff; }
