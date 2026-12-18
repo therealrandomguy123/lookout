@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>AI</title>
+<link rel="icon" href="/icon.svg?v=__V__">
+<link rel="stylesheet" href="/ai.css?v=__V__">
+</head>
+<body>
+<aside id="side" aria-label="Chats">
+  <button type="button" id="newchat" class="newchat"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>New chat</button>
+  <nav id="chats" aria-label="Your chats"></nav>
+  <p class="sidenote">Chats are kept in this browser only.</p>
+</aside>
+
+<main id="main">
+  <div id="log" aria-live="polite"></div>
+  <section id="welcome">
+    <div class="spark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2.5l1.9 5.6 5.6 1.9-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg></div>
+    <h1>What can I help with?</h1>
+    <p id="whosub">Ask anything. Explain a topic, help with writing, check your work, or plan something.</p>
+    <div class="ideas" id="ideas"></div>
+  </section>
+
+  <form id="composer">
+    <div id="attached" hidden></div>
+    <div class="box">
+      <textarea id="input" rows="1" placeholder="Message the AI" aria-label="Message the AI"></textarea>
+      <button type="submit" id="sendbtn" class="send" aria-label="Send"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16V4M5 9l5-5 5 5"/></svg></button>
+      <button type="button" id="stopbtn" class="send stop" aria-label="Stop" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="6" y="6" width="8" height="8" rx="1.5"/></svg></button>
+    </div>
+    <p id="foot"></p>
+  </form>
+</main>
+<script src="/ai.js?v=__V__"></script>
+</body>
+</html>

@@ -412,6 +412,18 @@ function drawKeepAwake(o) {
     list, el("div", { className: "row" }, b));
 }
 
+// ---------- AI ----------
+function drawAI(o) {
+  const a = o.settings.ai;
+  if (!a.services.length) return section("AI", "Not set up yet. Add at least one free AI key to this site's settings on Render, then redeploy. The README has the steps: GROQ_API_KEY (free, no card), GEMINI_API_KEY (free, no card), and ANTHROPIC_API_KEY for Claude (a small free credit after you verify a phone number).");
+  const daily = el("input", { id: "aidaily", type: "number", min: 0, max: 1000, value: a.daily });
+  const save = el("button", { type: "button", className: "plain", textContent: "Save" });
+  save.onclick = () => act(() => call("settings", { aiDaily: Number(daily.value) }), "AI limit saved");
+  return section("AI", `Answers come from ${a.services.join(", then ")}. When one runs out of free use, the next one answers. ${a.usedToday} message${a.usedToday === 1 ? "" : "s"} asked today on this site. Chats aren't saved here.`,
+    el("div", { className: "line" }, el("label", { htmlFor: "aidaily", textContent: "Messages per person per day" }), daily, save),
+    el("p", { className: "hint", textContent: "Set it to 0 to turn the AI off for everyone. You aren't limited on your own site." }));
+}
+
 // ---------- chat ----------
 function drawChat(c) {
   if (!c) return section("Chat", "Couldn't load the chat right now. Press Refresh.");
@@ -638,6 +650,7 @@ async function load() {
     parts.push(drawUsers(o, users));
     if (o.site === "friends") parts.push(drawSignups(o));
     if (o.site !== "private") parts.push(drawActivityLog(o));
+    if (o.settings.ai) parts.push(drawAI(o));
     if (o.settings.keepAwake) parts.push(drawKeepAwake(o));
     if (o.site === "friends") parts.push(drawChat(chatData));
     parts.push(drawTools(o));

@@ -193,3 +193,23 @@ Render puts a free site to sleep after 15 minutes without visitors, and the next
 - Each site has a **Keep awake** switch in the admin panel, with when each address last answered.
 - Running all month uses about 744 of a Render account's 750 free hours, so keep one site per Render account.
 - On other hosts, set `PUBLIC_URL` to the site's own address so it can visit itself. `KEEP_AWAKE` can list more addresses, separated by commas.
+
+## AI
+
+Lookout has its own AI assistant. Open it with the **AI** button on the start page, **Alt+A**, or by typing `lookout://ai`. The ✦ button in the top bar (or **Alt+Q**) asks the AI about the page you're on: it copies that page's text (or just the part you've selected) into a new AI chat, and nothing is sent until you ask your question.
+
+It runs on free AI services, with no card. Add one or more of these keys to each site's **Environment** settings on Render, then deploy. Lookout tries them in this order, and when one runs out of free use it moves on to the next by itself:
+
+| Setting | Where to get it | Cost |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | console.anthropic.com → sign up, verify your phone number, then **API keys** | A small one-time free credit for Claude. When it's used up, Lookout skips Claude. |
+| `GROQ_API_KEY` | console.groq.com → sign up → **API Keys** → **Create API key** | Free, no card. Fast. Daily limits. |
+| `GEMINI_API_KEY` | aistudio.google.com → **Get API key** → **Create API key** | Free, no card. Daily limits. |
+
+One key is enough. Groq is the best single choice. The same key can go on all three sites, but they then share its daily limit.
+
+- **Limits:** each person gets 60 AI messages a day (change it in the admin panel under **AI**, or with `AI_DAILY`). 0 turns the AI off. The owner isn't limited on their own site.
+- **Privacy:** chats are kept only in the person's own browser. The server doesn't save them; it passes each message to the AI service and streams the answer back. The AI services have their own terms (some require you to be 18 or older, and free tiers may use what's sent to improve their models).
+- **Models:** change them with `CLAUDE_MODEL` (default `claude-haiku-5-5`), `GROQ_MODEL` (default `openai/gpt-oss-120b`) and `GEMINI_MODEL` (default `gemini-flash-latest`).
+- **Settings:** people can hide the AI button and the Ask AI button in Settings. Without any key, no AI buttons show.
+

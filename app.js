@@ -278,6 +278,7 @@ async function checkNotice() {
         Cloud.me.admin = !!me.admin;
         Cloud.me.feedback = !!me.feedback;
         Cloud.me.chat = !!me.chat;
+        Cloud.me.ai = !!me.ai;
         Cloud.me.priority = me.priority || null;
         Cloud.me.site = me.site;
         Cloud.me.watched = !!me.watched;
@@ -396,7 +397,34 @@ $("address").addEventListener("blur", () => document.body.classList.remove("show
 const INTERNAL = {
   "lookout://chat": { path: "/chat", title: "Chat", icon: "chat" }, "lookout://admin": { path: "/admin", title: "Admin", icon: "shield" },
   "lookout://youtube": { path: "/youtube", title: "YouTube", allow: "autoplay; fullscreen; encrypted-media; picture-in-picture; clipboard-write" },
+  "lookout://ai": { path: "/ai", title: "AI", icon: "spark" },
 };
+// ---------- the AI ----------
+// "Ask AI about this page" copies the text of the page you're on (or what you've selected) and
+// hands it to the AI tab, which attaches it to your next question. Nothing is sent until you ask.
+const openAI = () => (Cloud.me?.ai ? openInternal("lookout://ai") : toast("The AI isn't set up on this Lookout yet."));
+let aiAttach = null;
+window.lookoutTakeAttach = () => { const a = aiAttach; aiAttach = null; return a; };
+function pageForAI(tab) {
+  if (!tab || !tab.url || INTERNAL[tab.url] || !tab.frame?.element) return null;
+  let doc;
+  try { doc = tab.frame.element.contentDocument; } catch {}
+  if (!doc?.body) return null;
+  let picked = "";
+  try { picked = String(doc.getSelection?.() || "").trim(); } catch {}
+  const text = (picked || doc.body.innerText || "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+  if (!text) return null;
+  return { title: (picked ? "Selected text on " : "") + (tab.title || hostOf(tab.url)), url: tab.url, text: text.slice(0, 14000) };
+}
+function askAboutPage() {
+  if (!Cloud.me?.ai) return toast("The AI isn't set up on this Lookout yet.");
+  const page = pageForAI(current);
+  if (!page) { if (current?.url && !INTERNAL[current.url]) toast("This page has no text the AI can read yet."); return openAI(); }
+  aiAttach = page;
+  const open = tabs.find((t) => t.url === "lookout://ai");
+  openAI();
+  if (open) try { open.frame?.element.contentWindow?.lookoutTakeAttach?.(); } catch {}
+}
 function makeInternal(tab, url) {
   const el = document.createElement("iframe");
   el.title = INTERNAL[url].title;
@@ -722,7 +750,7 @@ const actions = {
     draw();
     toast(had ? "Removed from your start page" : "Added to your start page");
   },
-  history: () => openHistory(), settings: () => openSettings(), cloak: () => openCloak(), help: () => openShortcuts(), chat: () => (Cloud.me?.chat ? openChat() : toast("The chat isn't set up on this Lookout.")), youtube: () => openYouTube(),
+  history: () => openHistory(), settings: () => openSettings(), cloak: () => openCloak(), help: () => openShortcuts(), chat: () => (Cloud.me?.chat ? openChat() : toast("The chat isn't set up on this Lookout.")), youtube: () => openYouTube(), ai: () => openAI(), askPage: () => askAboutPage(),
   full: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()),
 };
 for (const b of document.querySelectorAll("[data-icon]")) b.innerHTML = icon(b.dataset.icon);

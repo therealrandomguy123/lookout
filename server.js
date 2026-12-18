@@ -215,7 +215,7 @@ const publicFiles = {
   "/go": local("blank.html"), "/get": local("get.html"),
 };
 const privateFiles = {
-  "/data.js": local("data.js"), "/app.js": local("app.js"), "/chat.js": local("chat.js"), "/chat.css": local("chat.css"), "/youtube.js": local("youtube.js"), "/youtube.css": local("youtube.css"), "/home.js": local("home.js"), "/panels.js": local("panels.js"),
+  "/data.js": local("data.js"), "/app.js": local("app.js"), "/chat.js": local("chat.js"), "/chat.css": local("chat.css"), "/youtube.js": local("youtube.js"), "/youtube.css": local("youtube.css"), "/ai.js": local("ai.js"), "/ai.css": local("ai.css"), "/home.js": local("home.js"), "/panels.js": local("panels.js"),
   "/sw.js": local("sw.js"),
   "/scramjet/scramjet.js": engine("scramjet", "scramjet.js"),
   "/scramjet/scramjet.wasm": engine("scramjet", "scramjet.wasm"),
@@ -230,7 +230,7 @@ const privateFiles = {
 const assets = new Map();
 const TEMPLATED = new Set([".html", ".css"]);
 const COMPRESS = new Set([".html", ".css", ".js", ".svg", ".wasm"]);
-const allFiles = [...new Set([...Object.values(publicFiles), ...Object.values(privateFiles), local("index.html"), local("login.html"), local("admin.html"), local("admin.js"), local("chat.html"), local("youtube.html")])];
+const allFiles = [...new Set([...Object.values(publicFiles), ...Object.values(privateFiles), local("index.html"), local("login.html"), local("admin.html"), local("admin.js"), local("chat.html"), local("youtube.html"), local("ai.html")])];
 export const BUILD = (() => {
   const h = crypto.createHash("sha1");
   for (const f of allFiles.sort()) h.update(fs.readFileSync(f));
@@ -287,6 +287,110 @@ async function sendFile(req, res, file, isPrivate = false) {
 setTimeout(() => { for (const f of allFiles) { const a = asset(f); if (COMPRESS.has(a.ext)) squeeze(a, "br"); } }, 50).unref?.();
 
 // ---------- account requests ----------
+// ---------- Lookout AI ----------
+// Answers come from free AI services, tried in order: Claude (while a key's free credit lasts),
+// Groq, then Google Gemini. When one is out of quota or down, the next one answers. Keys live in
+// Render settings: ANTHROPIC_API_KEY, GROQ_API_KEY, GEMINI_API_KEY. Chats are never saved here.
+const AI_PROVIDERS = [
+  { id: "claude", name: "Claude", key: () => process.env.ANTHROPIC_API_KEY, kind: "anthropic",
+    base: process.env.ANTHROPIC_BASE || "https://api.anthropic.com/v1", model: process.env.CLAUDE_MODEL || "claude-haiku-5-5" },
+  { id: "groq", name: "Groq", key: () => process.env.GROQ_API_KEY, kind: "openai",
+    base: process.env.GROQ_BASE || "https://api.groq.com/openai/v1", model: process.env.GROQ_MODEL || "openai/gpt-oss-120b" },
+  { id: "gemini", name: "Gemini", key: () => process.env.GEMINI_API_KEY, kind: "openai",
+    base: process.env.GEMINI_BASE || "https://generativelanguage.googleapis.com/v1beta/openai", model: process.env.GEMINI_MODEL || "gemini-flash-latest" },
+].map((p) => ({ ...p, key: String(p.key() || "").trim() })).filter((p) => p.key);
+const aiResting = new Map(); // provider id -> time it can be tried again after a limit or outage
+const aiUse = new Map(); // user id -> { day, n }
+const aiDay = () => new Date().toISOString().slice(0, 10);
+const aiLimit = () => Math.max(0, Number(admin.aiDaily ?? (Number(process.env.AI_DAILY) || 60)));
+function aiCount(id, add = 0) {
+  const u = aiUse.get(id);
+  const n = u && u.day === aiDay() ? u.n + add : add;
+  if (add) aiUse.set(id, { day: aiDay(), n });
+  return n;
+}
+const AI_SYSTEM = () => `You are Lookout's built-in assistant. Lookout is a web browser that runs inside a web page.
+Be genuinely helpful, accurate and clear. Answer directly; use short paragraphs, and Markdown (lists, **bold**, code blocks) when it helps.
+If you aren't sure of something, say so rather than guessing. You can't browse the web or see the user's screen, except page text the user chooses to attach.
+Today's date is ${new Date().toISOString().slice(0, 10)}.`;
+// Streams one answer from one provider. Calls onText for each piece. Throws {retry:true} to move on.
+async function aiStream(p, messages, system, onText, signal) {
+  const anthropic = p.kind === "anthropic";
+  const r = await fetch(p.base + (anthropic ? "/messages" : "/chat/completions"), {
+    method: "POST", signal,
+    headers: anthropic
+      ? { "x-api-key": p.key, "anthropic-version": "2023-06-01", "content-type": "application/json" }
+      : { authorization: "Bearer " + p.key, "content-type": "application/json" },
+    body: JSON.stringify(anthropic
+      ? { model: p.model, max_tokens: 2048, system, messages, stream: true }
+      : { model: p.model, messages: [{ role: "system", content: system }, ...messages], stream: true, max_tokens: 2048 }),
+  });
+  if (!r.ok || !r.body) {
+    const why = r.status === 429 || r.status === 402 || r.status === 403 || r.status === 400 && anthropic ? "limit" : r.status >= 500 ? "down" : "error";
+    throw Object.assign(new Error(`${p.name} said ${r.status}`), { retry: true, why });
+  }
+  const reader = r.body.getReader(), dec = new TextDecoder();
+  let buf = "", got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, i).trim();
+      buf = buf.slice(i + 1);
+      if (!line.startsWith("data:")) continue;
+      const data = line.slice(5).trim();
+      if (!data || data === "[DONE]") continue;
+      let j;
+      try { j = JSON.parse(data); } catch { continue; }
+      const piece = anthropic ? (j.type === "content_block_delta" ? j.delta?.text : "") : j.choices?.[0]?.delta?.content;
+      if (j.type === "error" || j.error) throw Object.assign(new Error(j.error?.message || "error"), { retry: !got, why: "down" });
+      if (piece) { got += piece.length; onText(piece); }
+    }
+  }
+  if (!got) throw Object.assign(new Error(`${p.name} sent nothing`), { retry: true, why: "down" });
+}
+async function aiAnswer(req, res, me, body) {
+  if (!AI_PROVIDERS.length) throw new Problem(503, "The AI isn't set up on this Lookout yet. The owner needs to add a free AI key.");
+  const isOwner = PRIVATE;
+  const limit = aiLimit();
+  if (!isOwner && aiCount(me.id) >= limit) throw new Problem(429, limit ? `You've used today's ${limit} AI messages. They come back tomorrow.` : "The AI is turned off for everyone right now.");
+  // Clean up what the page sent: last 24 turns, text only, sizes capped.
+  const turns = (Array.isArray(body.messages) ? body.messages : []).slice(-24)
+    .map((m) => ({ role: m?.role === "assistant" ? "assistant" : "user", content: String(m?.content ?? "").slice(0, 12_000) }))
+    .filter((m) => m.content.trim());
+  while (turns.length && turns[0].role !== "user") turns.shift();
+  if (!turns.length || turns.at(-1).role !== "user") throw new Problem(400, "Type a message first.");
+  let system = AI_SYSTEM();
+  const page = body.page && typeof body.page === "object" ? body.page : null;
+  if (page && page.text) {
+    system += `\n\nThe user attached the web page they were reading. Use it to answer.\nTitle: ${String(page.title || "").slice(0, 300)}\nAddress: ${String(page.url || "").slice(0, 500)}\nPage text:\n"""\n${String(page.text).slice(0, 14_000)}\n"""`;
+  }
+  res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store", "X-Accel-Buffering": "no" });
+  const send = (o) => res.write("data: " + JSON.stringify(o) + "\n\n");
+  const stop = new AbortController();
+  res.on("close", () => stop.abort());
+  let started = false, lastWhy = "";
+  for (const p of AI_PROVIDERS) {
+    if ((aiResting.get(p.id) || 0) > Date.now()) continue;
+    try {
+      await aiStream(p, turns, system, (t) => { if (!started) { started = true; send({ by: p.name }); } send({ t }); }, stop.signal);
+      if (!isOwner) aiCount(me.id, 1);
+      send({ done: true, by: p.name, left: isOwner ? null : Math.max(0, limit - aiCount(me.id)) });
+      return res.end();
+    } catch (e) {
+      if (stop.signal.aborted) return res.end();
+      lastWhy = e.why || "error";
+      // A limit rests that service for 10 minutes; an outage for 2. Then the next one gets a turn.
+      aiResting.set(p.id, Date.now() + (lastWhy === "limit" ? 600_000 : 120_000));
+      if (started || !e.retry) { send({ error: "The answer got cut off. Try again." }); return res.end(); }
+    }
+  }
+  send({ error: lastWhy === "limit" ? "All the free AI services are at their limit right now. Try again in a few minutes." : "The AI services aren't answering right now. Try again in a minute." });
+  res.end();
+}
+
 // ---------- YouTube app ----------
 // Search uses YouTube's official Data API with the owner's key (YOUTUBE_API_KEY in Render).
 // Videos play in YouTube's official embedded player, straight from YouTube to the viewer.
@@ -358,8 +462,8 @@ async function readBody(req, limit) {
   }
   return Buffer.concat(parts);
 }
-const readJson = async (req) => {
-  try { return JSON.parse(await readBody(req, 8192)) || {}; }
+const readJson = async (req, limit = 8192) => {
+  try { return JSON.parse(await readBody(req, limit)) || {}; }
   catch (e) { throw e instanceof Problem ? e : new Problem(400, "That request was not understood."); }
 };
 const code = (v, max = 512) => {
@@ -453,13 +557,18 @@ async function api(req, res, url) {
   const me = await whoIs(req);
   if (!me) throw new Problem(401, "Sign in first.");
   if (route === "GET /api/me") {
-    return send({ id: me.id, username: me.username, versions: await store.versions(me.id), blocked: (admin.blocked || []).filter(validHost), admin: PRIVATE && isOwner(me.username), feedback: !PRIVATE, chat: chatOn(),
+    return send({ id: me.id, username: me.username, versions: await store.versions(me.id), blocked: (admin.blocked || []).filter(validHost), admin: PRIVATE && isOwner(me.username), feedback: !PRIVATE, chat: chatOn(), ai: AI_PROVIDERS.length > 0,
       site: SITE_NAME, watched: logOn(), defaults: admin.defaults || null,
       data: capFor(me.id) ? { cap: capFor(me.id) * GB, used: await monthUsedNow(me.id).catch(() => 0) } : null,
       priority: !ROOMY && (await hasPriority(me.id)) && (await findPriority(), prioritySite()) || null,
       // The address in the Share guide: the priority site's (it looks like a plain calculator site) when
       // there is one, otherwise the open site. Every download page there gives the normal launcher.
       share: shareSite(req), shareSignup: ROOMY ? (openSiteInfo(), openInfo?.signup || "open") : (await openSiteInfo()).signup });
+  }
+  if (route === "POST /api/ai/chat") return aiAnswer(req, res, me, await readJson(req, 400_000));
+  if (route === "GET /api/ai/status") {
+    const isOwner = PRIVATE;
+    return send({ ready: AI_PROVIDERS.length > 0, services: AI_PROVIDERS.map((p) => p.name), left: isOwner ? null : Math.max(0, aiLimit() - aiCount(me.id)), limit: isOwner ? null : aiLimit() });
   }
   if (route === "GET /api/youtube/home") {
     if (!YT_KEY) return send({ ready: false });
@@ -632,6 +741,7 @@ function adminSettings() {
     blocked: admin.blocked || [], announcement: admin.announcement || null,
     maintenance: admin.maintenance || { on: false, text: "" }, invites: admin.invites || [],
     dataCapGB: admin.dataCapGB || null, dataCaps: admin.dataCaps || {}, activityLog: logOn(),
+    ai: { services: AI_PROVIDERS.map((p) => p.name), daily: aiLimit(), usedToday: [...aiUse.values()].filter((u) => u.day === aiDay()).reduce((a, u) => a + u.n, 0) },
     keepAwake: { on: awakeOn(), every: AWAKE_EVERY_MIN, sites: awakeTargets().map((u) => ({ url: u, ...(awakeLast.get(u) || {}) })) },
     schedule: admin.schedule || [], defaults: admin.defaults || {},
     links: { friends: FRIENDS_SITE || null, priority: prioritySite() || null },
@@ -761,6 +871,7 @@ async function adminApi(req, res, url, send) {
     }
     if ("dataCapGB" in b) admin.dataCapGB = Number(b.dataCapGB) > 0 && Number(b.dataCapGB) <= 1000 ? Math.round(Number(b.dataCapGB) * 10) / 10 : null;
     if ("activityLog" in b && !PRIVATE) admin.activityLog = !!b.activityLog;
+    if ("aiDaily" in b) admin.aiDaily = Math.max(0, Math.min(1000, Math.round(Number(b.aiDaily) || 0)));
     if ("keepAwake" in b) { admin.keepAwake = !!b.keepAwake; if (admin.keepAwake) setTimeout(keepAwake, 1000); }
     if (b.defaults && typeof b.defaults === "object") {
       const d = b.defaults, pick = {};
@@ -975,9 +1086,10 @@ async function handle(req, res) {
     if (!PRIVATE || !me || !isOwner(me.username)) return res.writeHead(404, { "Content-Type": "text/plain" }).end("Nothing here.");
     return sendFile(req, res, local(url.pathname === "/admin" ? "admin.html" : "admin.js"), true);
   }
-  if (!me && (url.pathname === "/chat" || url.pathname === "/youtube")) return res.writeHead(302, { Location: "/" }).end();
+  if (!me && (url.pathname === "/chat" || url.pathname === "/youtube" || url.pathname === "/ai")) return res.writeHead(302, { Location: "/" }).end();
   if (!me) return res.writeHead(401, { "Content-Type": "text/plain" }).end("Sign in first.");
   if (url.pathname === "/youtube") return sendFile(req, res, local("youtube.html"), true);
+  if (url.pathname === "/ai") return sendFile(req, res, local("ai.html"), true);
   if (url.pathname === "/download/launcher/own") return sendLauncher(req, res, "own");
   if (url.pathname === "/download/launcher/priority") {
     if (ROOMY || !(await hasPriority(me.id))) return res.writeHead(404, { "Content-Type": "text/plain" }).end("Nothing here.");

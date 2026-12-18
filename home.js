@@ -12,6 +12,7 @@ const ICONS = {
   note: "M5 3.500h10v13H5zM8 7.500h4M8 10.500h4M8 13.500h2.500",
   chat: "M3.500 4.500h13v9H9l-4 3v-3H3.500z",
   bolt: "M11 2.500 4.500 11h5l-1 6.500L15 9h-5z",
+  spark: "M9 2.500l1.700 4.800 4.800 1.700-4.800 1.700L9 15.500l-1.700-4.800L2.500 9l4.800-1.700zM15.500 13l.700 1.800 1.800.700-1.800.700-.700 1.800-.700-1.800-1.800-.700 1.800-.700z",
   look: "M10 3l1.600 4.400L16 9l-4.400 1.600L10 15l-1.600-4.400L4 9l4.400-1.600zM15.500 13.500l.6 1.400 1.400.6-1.400.6-.6 1.400-.6-1.400-1.400-.6 1.400-.6z",
   window: "M3.500 4.500h13v11h-13zM3.500 8h13M6 6.200h.01M8.200 6.200h.01",
   globe: "M10 3.200a6.800 6.800 0 1 0 0 13.600 6.800 6.800 0 0 0 0-13.600M3.200 10h13.600M10 3.200c-2.300 2.200-2.300 11.400 0 13.600M10 3.200c2.300 2.200 2.300 11.400 0 13.600",
@@ -450,6 +451,14 @@ function drawChatButton() {
   const on = !!(Cloud.me?.chat && set.showChat);
   $("chatbtn").hidden = !on;
   $("chatdock").hidden = !on;
+  drawAIButton();
+}
+// ---------- the AI button ----------
+$("aipill").innerHTML = icon("spark") + "<span>AI</span>";
+$("aipill").onclick = () => openAI();
+function drawAIButton() {
+  $("aidock").hidden = !(Cloud.me?.ai && set.showAI);
+  $("aibtn").hidden = !(Cloud.me?.ai && set.showAIButton);
 }
 $("chatpill").innerHTML = icon("chat") + "<span>Chat</span>";
 $("chatpill").onclick = () => openChat();

@@ -36,6 +36,7 @@
   <button class="icon" data-do="split" data-icon="split" data-show="showSplit" aria-label="Split screen"></button>
   <button class="icon" data-do="cloak" data-icon="mask" data-show="showCloak" aria-label="Open in a blank tab"></button>
   <button class="icon" data-do="full" data-icon="full" data-show="showFull" aria-label="Full screen"></button>
+  <button class="icon" data-do="askPage" data-icon="spark" id="aibtn" hidden aria-label="Ask AI about this page"></button>
   <button class="icon" data-do="chat" data-icon="chat" id="chatbtn" hidden aria-label="Chat" title="Chat (Alt+C)"></button>
   <button class="icon" data-do="history" data-icon="clock" data-show="showHistory" aria-label="History"></button>
   <button class="icon" data-do="settings" data-icon="gear" aria-label="Settings"></button>
@@ -62,6 +63,7 @@
       <div class="dock" id="weatherdock"><section id="weather" class="glass solid card pop" hidden></section><button type="button" id="weatherpill" class="pill" aria-expanded="false" aria-controls="weather"></button></div>
       <div class="dock" id="prioritydock" hidden><button type="button" id="prioritypill" class="pill hot"></button></div>
       <div class="dock" id="ytdock" hidden><button type="button" id="ytpill" class="pill"></button></div>
+      <div class="dock" id="aidock" hidden><button type="button" id="aipill" class="pill"></button></div>
       <div class="dock" id="chatdock" hidden><button type="button" id="chatpill" class="pill"></button></div>
       <div class="dock" id="sharedock" hidden><button type="button" id="sharepill" class="pill"></button></div>
       <div class="dock" id="notesdock"><section id="notes" class="glass solid card pop" hidden><label for="notepad">Notes</label><textarea id="notepad" placeholder="Anything you want to keep" maxlength="20000"></textarea></section><button type="button" id="notespill" class="pill" aria-expanded="false" aria-controls="notes"></button></div>
