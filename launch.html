@@ -30,7 +30,6 @@
       <input id="url" type="url" inputmode="url" placeholder="https://lookoutprivate.onrender.com/" autocomplete="off" spellcheck="false">
     </label>
     <button id="save">Open launcher</button>
-    <p style="margin-top:1rem"><a id="direct" href="#" target="_blank" rel="noopener">Open Lookout in a normal tab instead</a></p>
   </div>
 </div>
 <script>
@@ -45,14 +44,13 @@
     try { saved = localStorage.getItem(KEY) || ""; } catch (e) {}
     var url = base(saved) || base(DEFAULT_URL);
     $("url").value = url;
-    $("direct").href = url + "app";
     var frame = $("frame");
     var ok = false;
     frame.onload = function () { ok = true; $("fallback").classList.remove("show"); };
     frame.src = url + "go";
     // If it hasn't loaded in a few seconds, show the manual card.
     setTimeout(function () {
-      if (!ok) { $("fallback").classList.add("show"); $("why").textContent = "Couldn't reach Lookout. Check the address below, or open it in a normal tab."; }
+      if (!ok) { $("fallback").classList.add("show"); $("why").textContent = "Couldn't reach Lookout. Check the address below,."; }
     }, 6000);
   }
   $("save").addEventListener("click", function () {
@@ -60,7 +58,6 @@
     if (!url) { $("why").textContent = "Type a full web address, like https://lookoutprivate.onrender.com/"; return; }
     try { localStorage.setItem(KEY, url); } catch (e) {}
     $("fallback").classList.remove("show");
-    $("direct").href = url + "app";
     $("frame").src = url + "go";
   });
   load();

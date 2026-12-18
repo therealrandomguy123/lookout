@@ -4,7 +4,7 @@ Sky.start($("sky"));
 let signingUp = false;
 let inviteMode = false;
 let watched = false;
-// An invite link looks like https://your-lookout/app?invite=CODE
+// An invite link looks like https://your-lookout/?invite=CODE
 const linkInvite = (new URLSearchParams(location.search).get("invite") || "").replace(/[^A-Z0-9]/gi, "").toUpperCase().slice(0, 20);
 
 function show(up) {
@@ -38,7 +38,9 @@ $("door").onsubmit = async (e) => {
   $("enter").textContent = signingUp ? "Making your account" : "Signing in";
   try {
     await (signingUp ? Vault.signUp(username, password, $("invite").value.trim()) : Vault.signIn(username, password));
-    location.replace("/app");
+    // Opened from an invite link in a normal tab: Lookout only runs from the launcher, so show the download page.
+    if (location.pathname === "/" && window.top === window.self) { try { sessionStorage.setItem("lookout-get", "1"); } catch {} }
+    location.replace(location.pathname);
   } catch (err) {
     problem(err.message);
     $("enter").disabled = false;

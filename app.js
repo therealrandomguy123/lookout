@@ -625,7 +625,7 @@ function rememberTabs() {
 
 // ---------- things you can do, from buttons or keys ----------
 // Opens a Lookout page inside a disguised about:blank tab, so the address stays hidden.
-function openInBlank(path = "/app", guardCurrent = false) {
+function openInBlank(path = "/", guardCurrent = false) {
   if (guardCurrent && window.top !== window.self) return toast("Already in a blank tab");
   const win = window.open("about:blank", "_blank");
   if (!win) return toast("Your browser blocked the new tab. Allow pop-ups, then try again.");
@@ -639,7 +639,7 @@ function openInBlank(path = "/app", guardCurrent = false) {
   win.document.close();
   toast("Opened in a blank tab");
 }
-function openCloak() { openInBlank("/app", true); }
+function openCloak() { openInBlank("/", true); }
 // A quick list of every keyboard shortcut. Alt+/ opens it.
 function openShortcuts() {
   const box = $("ask");

@@ -313,7 +313,8 @@ function switchToPriority() {
   const url = Cloud.me?.priority;
   if (!url) return;
   Cloud.leaving = true; // no "are you sure you want to leave" check
-  location.href = url + "/app";
+  // Inside the launcher the main address opens Lookout; in a normal tab (only you, on your secret path) keep the path.
+  location.href = url + (window.top === window.self ? location.pathname : "/");
 }
 function downloadLauncher(base = location.origin) {
   // A hidden frame downloads the file without leaving this page.

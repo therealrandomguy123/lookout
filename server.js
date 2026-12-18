@@ -198,6 +198,8 @@ const types = {
 const local = (file) => path.join(here, file);
 const engine = (pkg, file) => path.join(pkgDir(`@mercuryworkshop/${pkg}`), "dist", file);
 const font = (name) => path.join(pkgDir(`@fontsource-variable/${name}`), "files", `${name}-latin-wght-normal.woff2`);
+// The secret path for the owner. Set APP_PATH in Render; without it there's no direct way in.
+const APP_PATH = (() => { const p = String(process.env.APP_PATH || "").trim(); return p && p !== "/" ? (p.startsWith("/") ? p : "/" + p).replace(/\/+$/, "") : ""; })();
 const inFrame = (req) => ["iframe", "frame", "embed", "object"].includes(String(req.headers["sec-fetch-dest"] || ""));
 const publicFiles = {
   "/style.css": local("style.css"), "/icon.svg": local("icon.svg"), "/sky.js": local("sky.js"),
@@ -798,13 +800,18 @@ async function handle(req, res) {
     }
   }
   if (req.method !== "GET" && req.method !== "HEAD") return res.writeHead(405).end();
+  // Lookout only opens inside a frame: the launcher and blank tabs frame /go and the main address.
+  // Opened normally, both show the download page behind its calculator. The owner's own way in is
+  // the secret path in APP_PATH, set in Render; it's never written in the code.
+  const framed = inFrame(req);
+  if (url.pathname === "/" || url.pathname === "/go") res.setHeader("Vary", "Sec-Fetch-Dest");
+  if (url.pathname === "/go" && !framed) return sendFile(req, res, local("get.html"));
   if (publicFiles[url.pathname]) return sendFile(req, res, publicFiles[url.pathname]);
   if (url.pathname === "/download/launcher") return sendLauncher(req, res);
-  // The main address is the download page (behind its calculator); Lookout itself is at /app.
-  // A launcher or blank tab loads the main address inside a frame, so frames still get Lookout,
-  // and so do old invite links.
-  const isApp = url.pathname === "/app" || (url.pathname === "/" && (inFrame(req) || url.searchParams.has("invite")));
-  if (url.pathname === "/") res.setHeader("Vary", "Sec-Fetch-Dest");
+  const secret = !!APP_PATH && url.pathname === APP_PATH;
+  // An invite link (the main address with ?invite=) opens sign-up; after that, people get the launcher.
+  const inviting = url.pathname === "/" && !framed && url.searchParams.has("invite");
+  const isApp = secret || (url.pathname === "/" && (framed || inviting));
   if (url.pathname === "/" && !isApp) return sendFile(req, res, local("get.html"));
   if (store.configured) await ready().catch(() => {});
   if (maintenanceText()) {
@@ -812,12 +819,12 @@ async function handle(req, res) {
     return res.writeHead(503, { "Content-Type": "text/plain" }).end(maintenanceText());
   }
   const me = await whoIs(req).catch(() => null);
-  if (isApp) return sendFile(req, res, local(me ? "index.html" : "login.html"));
+  if (isApp) return sendFile(req, res, local(!me ? "login.html" : inviting ? "get.html" : "index.html"));
   if (url.pathname === "/admin" || url.pathname === "/admin.js") {
     if (!PRIVATE || !me || !isOwner(me.username)) return res.writeHead(404, { "Content-Type": "text/plain" }).end("Nothing here.");
     return sendFile(req, res, local(url.pathname === "/admin" ? "admin.html" : "admin.js"), true);
   }
-  if (!me && url.pathname === "/chat") return res.writeHead(302, { Location: "/app" }).end();
+  if (!me && url.pathname === "/chat") return res.writeHead(302, { Location: "/" }).end();
   if (!me) return res.writeHead(401, { "Content-Type": "text/plain" }).end("Sign in first.");
   if (url.pathname === "/chat") {
     if (!chatOn()) return res.writeHead(404, { "Content-Type": "text/plain" }).end("The chat isn't set up on this Lookout.");

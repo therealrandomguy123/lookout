@@ -294,7 +294,7 @@ function drawSignups(o) {
   uses.setAttribute("aria-label", "How many people can use the code");
   const pri = el("input", { type: "checkbox", id: "invpri" });
   const make = el("button", { className: "main", type: "button", textContent: "Make invite link" });
-  const linkOf = (c) => `${o.origin}/app?invite=${c}`;
+  const linkOf = (c) => `${o.origin}/?invite=${c}`;
   make.onclick = () => act(async () => {
     const { code } = await call("invites", { max: Number(uses.value), priority: pri.checked });
     try { await navigator.clipboard.writeText(linkOf(code)); } catch {}
