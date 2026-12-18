@@ -95,6 +95,12 @@ select option { background: rgb(var(--glass)); }
 .side #tabs { flex-direction: column; }
 .side .tab { flex: none; width: 100%; }
 .side .tab.pinned .name { display: block; }
+/* tabs hidden: the toolbar and page take the whole window */
+.notabs #tabbar { display: none; }
+.notabs, .side.notabs { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+#tabsbtn { position: relative; }
+#tabsbtn[aria-pressed="true"] { color: var(--accent); }
+#tabsbtn[data-n]::after { content: attr(data-n); position: absolute; right: -.1rem; top: -.1rem; min-width: 1.05rem; height: 1.05rem; padding: 0 .25rem; box-sizing: border-box; border-radius: 999px; background: var(--grad); color: var(--on-accent); font: 700 .66rem/1.05rem Onest, system-ui, sans-serif; text-align: center; }
 
 #stage { position: relative; min-height: 0; overflow: hidden; }
 #stage iframe { position: absolute; top: 0; left: var(--l); width: calc(var(--w) / var(--z)); height: calc(100% / var(--z)); transform: scale(var(--z)); transform-origin: 0 0; border: 0; background: #fff; }
@@ -420,6 +426,29 @@ kbd { display: inline-block; min-width: 1.600rem; padding: .1rem .45rem; border-
   -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; filter: drop-shadow(0 2px 14px rgb(0 0 0 / .55)); }
 #when[hidden] + #hello { margin-top: 0; }
 
+/* the Lookout logo, like a search engine's home page. With it showing, the clock and greeting sit small under it. */
+#logo { margin: 0 0 2.2rem; font: 700 clamp(3.6rem, 10vw, 6.4rem)/1 Unbounded, sans-serif; letter-spacing: -.055em; }
+#logo span { display: inline-block; padding: 0 .06em .08em;
+  background: linear-gradient(100deg, #fff 8%, color-mix(in srgb, var(--accent) 55%, white) 45%, color-mix(in srgb, var(--accent2) 70%, white) 92%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 4px 26px rgb(from var(--accent) r g b / .55)) drop-shadow(0 2px 6px rgb(0 0 0 / .5)); }
+#logo:not([hidden]) ~ #when { margin: -1.2rem 0 .6rem; }
+#logo:not([hidden]) ~ #hello { margin: 0 0 1.6rem; font: 500 1.15rem/1.4 Onest, system-ui, sans-serif; letter-spacing: 0; background: none; color: var(--soft); filter: none; text-shadow: 0 1px 10px rgb(0 0 0 / .8); }
+#logo:not([hidden]) ~ #when[hidden] + #hello { margin-top: -1.2rem; }
+
+/* the big Ask AI button under the search box */
+#askai { display: inline-flex; align-items: center; gap: .9rem; margin-top: 1.3rem; padding: .7rem 1.6rem .7rem .75rem; min-height: 4rem; border: 1px solid transparent; border-radius: 999px; cursor: pointer; text-align: left;
+  background: linear-gradient(rgb(var(--glass) / .9), rgb(var(--glass) / .9)) padding-box, linear-gradient(100deg, var(--accent), var(--accent2)) border-box;
+  box-shadow: 0 0 0 5px rgb(from var(--accent2) r g b / .1), 0 14px 44px rgb(from var(--accent2) r g b / .35); color: var(--ink);
+  transition: transform .15s ease, box-shadow .15s ease; }
+#askai:hover { transform: translateY(-2px); box-shadow: 0 0 0 6px rgb(from var(--accent2) r g b / .18), 0 18px 54px rgb(from var(--accent2) r g b / .5); }
+#askai:focus-visible { outline: 2px solid var(--accent2); outline-offset: 4px; }
+#askai .spark { flex: none; display: grid; place-items: center; width: 2.7rem; height: 2.7rem; border-radius: 50%; background: var(--grad); color: var(--on-accent); box-shadow: 0 0 22px rgb(from var(--accent) r g b / .6); }
+#askai .spark svg { width: 1.45rem; height: 1.45rem; fill: currentColor; stroke: currentColor; stroke-width: 1; stroke-linejoin: round; }
+#askai .words { display: flex; flex-direction: column; line-height: 1.2; }
+#askai b { font: 650 1.15rem/1.2 Unbounded, sans-serif; letter-spacing: -.01em; }
+#askai small { margin-top: .2rem; font-size: .86rem; color: var(--soft); max-width: 26rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* the big search box */
 #startgo { align-items: center; gap: .9rem; width: 100%; height: 4.600rem; padding: 0 .55rem 0 1.250rem; border: 1px solid transparent; border-radius: calc(var(--r) * 1.250);
   -webkit-backdrop-filter: none; backdrop-filter: none;
@@ -565,7 +594,6 @@ th .sort.on, th .sort:hover { color: var(--ink); }
 .edition[hidden] { display: none; }
 #bar .edition { flex: none; height: 1.75rem; padding: 0 .7rem; margin-right: .3rem; font-size: .78rem; }
 #startedition { width: fit-content; margin: 0 auto .7rem; padding: .32rem 1rem; font-size: .9rem; }
-.edition.private { background: linear-gradient(135deg, #f7d98b, #e3a94f); color: #2b1b00; box-shadow: 0 0 14px rgb(240 190 90 / .35); }
 .edition.priority { background: linear-gradient(135deg, #c39bff, #7b5cff); color: #fff; box-shadow: 0 0 14px rgb(150 110 255 / .5); }
 
 /* apps: a YouTube tab shows the app's name instead of the address */

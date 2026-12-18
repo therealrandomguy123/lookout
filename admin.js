@@ -419,9 +419,19 @@ function drawAI(o) {
   const daily = el("input", { id: "aidaily", type: "number", min: 0, max: 1000, value: a.daily });
   const save = el("button", { type: "button", className: "plain", textContent: "Save" });
   save.onclick = () => act(() => call("settings", { aiDaily: Number(daily.value) }), "AI limit saved");
-  return section("AI", `Answers come from ${a.services.join(", then ")}. When one runs out of free use, the next one answers. ${a.usedToday} message${a.usedToday === 1 ? "" : "s"} asked today on this site. Chats aren't saved here.`,
-    el("div", { className: "line" }, el("label", { htmlFor: "aidaily", textContent: "Messages per person per day" }), daily, save),
-    el("p", { className: "hint", textContent: "Set it to 0 to turn the AI off for everyone. You aren't limited on your own site." }));
+  const parts = [el("div", { className: "line" }, el("label", { htmlFor: "aidaily", textContent: "Messages per person per day" }), daily, save),
+    el("p", { className: "hint", textContent: "Set it to 0 to turn the AI off for everyone. You aren't limited on your own site." })];
+  if (site === "private" && !a.services.includes("Claude")) parts.push(el("div", {},
+    el("h3", { textContent: "Use Claude on your own Lookout" }),
+    el("ol", { className: "steps" }, ...[
+      "Go to console.anthropic.com and sign up (a Google account works).",
+      "Verify your phone number. That unlocks a one-time free credit for Claude. No card needed.",
+      "Open API keys, press Create key, name it Lookout, and copy the key (it starts with sk-ant-).",
+      "In Render, open your own site (not the friends' or priority ones), then Environment.",
+      "Add ANTHROPIC_API_KEY with the key as its value. Optional: add CLAUDE_MODEL set to claude-sonnet-5-5 for a smarter Claude that uses the credit faster.",
+      "Save and deploy. Claude answers first on your site; when the free credit runs out, Groq takes over by itself and you're never charged.",
+    ].map((t) => el("li", { textContent: t })))));
+  return section("AI", `Answers come from ${a.services.join(", then ")}.${a.services.length > 1 ? " When one runs out of free use, the next one answers." : ""} ${a.usedToday} message${a.usedToday === 1 ? "" : "s"} asked today on this site. Chats aren't saved here.`, ...parts);
 }
 
 // ---------- chat ----------

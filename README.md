@@ -161,7 +161,7 @@ Press the mask button next to your name at the bottom-left of the chat. In chann
 
 ## A backup launcher
 
-`launch.html` (and `launch-public.html` for your friends) is a file you can keep on your computer and open by double-clicking, as another way in if the normal link ever gives you trouble. Open the file in `launch.html` with a text editor and change the address near the top to your own `.onrender.com` address, then double-click it. It loads your launcher and opens Lookout in a blank tab.
+`launch.html` and `launch-public.html` are files you can keep on your computer and double-click, as another way in if the normal link ever gives you trouble. They check that Lookout is answering first and wait while it wakes up. If the address is wrong or the site is down, they say so and let you type the right address, which they remember. The easiest way to get one with the right address already in it is **Settings → Download launcher** inside Lookout.
 
 ## Run it on your own computer
 
@@ -196,7 +196,7 @@ Render puts a free site to sleep after 15 minutes without visitors, and the next
 
 ## AI
 
-Lookout has its own AI assistant. Open it with the **AI** button on the start page, **Alt+A**, or by typing `lookout://ai`. The ✦ button in the top bar (or **Alt+Q**) asks the AI about the page you're on: it copies that page's text (or just the part you've selected) into a new AI chat, and nothing is sent until you ask your question.
+Lookout has its own AI assistant. Open it with the big **Ask AI** button under the search box (type a question first and it asks it straight away), **Alt+A**, or by typing `lookout://ai`. The ✦ button in the top bar (or **Alt+Q**) asks the AI about the page you're on: it copies that page's text (or just the part you've selected) into a new AI chat, and nothing is sent until you ask your question.
 
 It runs on free AI services, with no card. Add one or more of these keys to each site's **Environment** settings on Render, then deploy. Lookout tries them in this order, and when one runs out of free use it moves on to the next by itself:
 
@@ -212,4 +212,14 @@ One key is enough. Groq is the best single choice. The same key can go on all th
 - **Privacy:** chats are kept only in the person's own browser. The server doesn't save them; it passes each message to the AI service and streams the answer back. The AI services have their own terms (some require you to be 18 or older, and free tiers may use what's sent to improve their models).
 - **Models:** change them with `CLAUDE_MODEL` (default `claude-haiku-5-5`), `GROQ_MODEL` (default `openai/gpt-oss-120b`) and `GEMINI_MODEL` (default `gemini-flash-latest`).
 - **Settings:** people can hide the AI button and the Ask AI button in Settings. Without any key, no AI buttons show.
+
+### Claude on your own Lookout
+
+Put `ANTHROPIC_API_KEY` only on your own (private) site, so your friends' messages don't use up your Claude credit. Claude answers first there, and when its free credit runs out Lookout switches to Groq by itself. You're never charged. For a smarter Claude, also set `CLAUDE_MODEL` to `claude-sonnet-5-5` (it uses the credit faster). The admin panel's AI section on your site shows these steps too.
+
+## Start page and tabs
+
+The start page begins clean: the Lookout logo, the search box, the Ask AI button and your own sites (it starts with none; press **Add site** or the star in the toolbar). The clock, greeting, quick search buttons, weather and notes are all off at first; turn any of them on in **Settings → Start page**.
+
+The tabs button at the left of the toolbar (or **Alt+X**) hides the tabs, along the top or down the left, for more room. While they're hidden the button shows how many tabs are open; press it again to bring them back. **Settings → Tabs and toolbar → Hide the tabs** does the same.
 

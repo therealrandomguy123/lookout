@@ -21,6 +21,7 @@
 
 <header id="bar">
   <span id="edition" class="edition" hidden></span>
+  <button class="icon" data-do="toggleTabs" data-icon="tabs" id="tabsbtn" aria-label="Hide tabs"></button>
   <button class="icon" data-do="back" data-icon="back" aria-label="Back"></button>
   <button class="icon" data-do="forward" data-icon="forward" aria-label="Forward"></button>
   <button class="icon" data-do="reload" data-icon="reload" aria-label="Reload"></button>
@@ -47,13 +48,15 @@
   <section id="start" hidden>
     <div id="hero">
       <p id="startedition" class="edition" hidden></p>
+      <h1 id="logo" aria-label="Lookout"><span aria-hidden="true">Lookout</span></h1>
       <p id="when"><span id="clock"></span><span id="today"></span></p>
-      <h1 id="hello"></h1>
+      <p id="hello"></p>
       <form id="startgo" role="search">
         <span id="engmark" aria-hidden="true"></span>
         <input id="startaddress" aria-label="Search or type a web address" placeholder="Search the web or type an address" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
         <button class="main">Search</button>
       </form>
+      <button type="button" id="askai" hidden><span class="spark" aria-hidden="true"></span><span class="words"><b>Ask AI</b><small id="askhint">Questions, homework help, writing, ideas</small></span></button>
       <div id="quick" role="group" aria-label="Search on a site"></div>
       <ul id="tiles" aria-label="Your sites"></ul>
       <p id="notice" role="status"></p>
@@ -63,7 +66,6 @@
       <div class="dock" id="weatherdock"><section id="weather" class="glass solid card pop" hidden></section><button type="button" id="weatherpill" class="pill" aria-expanded="false" aria-controls="weather"></button></div>
       <div class="dock" id="prioritydock" hidden><button type="button" id="prioritypill" class="pill hot"></button></div>
       <div class="dock" id="ytdock" hidden><button type="button" id="ytpill" class="pill"></button></div>
-      <div class="dock" id="aidock" hidden><button type="button" id="aipill" class="pill"></button></div>
       <div class="dock" id="chatdock" hidden><button type="button" id="chatpill" class="pill"></button></div>
       <div class="dock" id="sharedock" hidden><button type="button" id="sharepill" class="pill"></button></div>
       <div class="dock" id="notesdock"><section id="notes" class="glass solid card pop" hidden><label for="notepad">Notes</label><textarea id="notepad" placeholder="Anything you want to keep" maxlength="20000"></textarea></section><button type="button" id="notespill" class="pill" aria-expanded="false" aria-controls="notes"></button></div>

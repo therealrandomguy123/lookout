@@ -284,6 +284,12 @@ $("ideas").replaceChildren(...IDEAS.map(([title, text]) => {
 // A page Lookout handed over with "Ask AI about this page".
 function takeAttach() {
   try {
+    const q = embedded && window.parent.lookoutTakeAsk?.();
+    if (q) {
+      if (busy) return;
+      chat = null; attach = null; drawAttach(); drawLog(); drawChats();
+      return send(q);
+    }
     const a = embedded && window.parent.lookoutTakeAttach?.();
     if (a && a.text) {
       if (busy) return;

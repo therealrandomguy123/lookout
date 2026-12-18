@@ -12,6 +12,7 @@ const ICONS = {
   note: "M5 3.500h10v13H5zM8 7.500h4M8 10.500h4M8 13.500h2.500",
   chat: "M3.500 4.500h13v9H9l-4 3v-3H3.500z",
   bolt: "M11 2.500 4.500 11h5l-1 6.500L15 9h-5z",
+  tabs: "M2.500 4.500h15v11h-15zM2.500 8h15M6.500 4.500V8",
   spark: "M9 2.500l1.700 4.800 4.800 1.700-4.800 1.700L9 15.500l-1.700-4.800L2.500 9l4.800-1.700zM15.500 13l.700 1.800 1.800.700-1.800.700-.700 1.800-.700-1.800-1.800-.700 1.800-.700z",
   look: "M10 3l1.600 4.400L16 9l-4.400 1.600L10 15l-1.600-4.400L4 9l4.400-1.600zM15.500 13.500l.6 1.400 1.400.6-1.400.6-.6 1.400-.6-1.400-1.400-.6 1.400-.6z",
   window: "M3.500 4.500h13v11h-13zM3.500 8h13M6 6.200h.01M8.200 6.200h.01",
@@ -104,6 +105,7 @@ function drawClock() {
   $("today").hidden = !set.showDate;
   $("when").hidden = !set.showClock && !set.showDate;
   $("hello").hidden = !set.showGreeting;
+  $("logo").hidden = !set.showLogo;
   let time = now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", second: set.seconds ? "2-digit" : undefined, hourCycle: set.clock24 ? "h23" : "h12" });
   if (!set.clock24) time = time.replace(/\s?[AP]M$/i, "");
   if ($("clock").textContent !== time) $("clock").textContent = time;
@@ -304,8 +306,8 @@ async function pickCity() {
 // ---------- feedback box (friends' site only) ----------
 const FB_HINTS = { "Site not working": "Which site, and what happens when you open it?", Idea: "What would you like Lookout to do?", Problem: "What went wrong, and what were you doing?", Other: "Anything you want to tell the owner" };
 let fbKind = "Site not working";
-// ---------- which Lookout this is: Owner, Priority, or plain Lookout ----------
-const EDITION = { private: "Owner", priority: "Priority" };
+// ---------- which Lookout this is: Priority shows a badge; yours and the normal one just say Lookout ----------
+const EDITION = { priority: "Priority" };
 function drawEdition() {
   const name = EDITION[Cloud.me?.site] || "";
   for (const id of ["edition", "startedition"]) {
@@ -314,7 +316,7 @@ function drawEdition() {
     b.hidden = !name;
     b.textContent = name;
     b.className = name ? "edition " + Cloud.me.site : "edition";
-    b.title = name === "Owner" ? "Your own Lookout" : name ? "Lookout Priority" : "";
+    b.title = name ? "Lookout Priority" : "";
   }
   document.title = name ? `Lookout ${name}` : "Lookout";
 }
@@ -332,7 +334,7 @@ function switchToPriority() {
   // Inside the launcher the main address opens Lookout; in a normal tab (only you, on your secret path) keep the path.
   location.href = url + (window.top === window.self ? location.pathname : "/");
 }
-// "own" is this Lookout's launcher (yours is Lookout Owner); "priority" is the priority one, for people who have it.
+// "own" is this Lookout's launcher (yours is just called Lookout); "priority" is the priority one, for people who have it.
 function downloadLauncher(kind = "own") {
   // A hidden frame downloads the file without leaving this page.
   const f = Object.assign(document.createElement("iframe"), { hidden: true, src: "/download/launcher/" + kind });
@@ -453,11 +455,24 @@ function drawChatButton() {
   $("chatdock").hidden = !on;
   drawAIButton();
 }
-// ---------- the AI button ----------
-$("aipill").innerHTML = icon("spark") + "<span>AI</span>";
-$("aipill").onclick = () => openAI();
+// ---------- the Ask AI button under the search box ----------
+// Empty search box: opens the AI. Something typed: asks the AI that, in a new chat.
+$("askai").querySelector(".spark").innerHTML = icon("spark");
+$("askai").onclick = () => {
+  const text = $("startaddress").value.trim();
+  $("startaddress").value = "";
+  drawAskHint();
+  askAI(text);
+};
+function drawAskHint() {
+  const text = $("startaddress").value.trim();
+  $("askhint").textContent = text ? `Ask: “${text.length > 48 ? text.slice(0, 47) + "…" : text}”` : "Questions, homework help, writing, ideas";
+}
+$("startaddress").addEventListener("input", drawAskHint);
 function drawAIButton() {
-  $("aidock").hidden = !(Cloud.me?.ai && set.showAI);
+  const on = !!(Cloud.me?.ai && set.showAI);
+  $("askai").hidden = !on;
+  $("startaddress").placeholder = on ? "Search the web, type an address, or ask AI" : "Search the web or type an address";
   $("aibtn").hidden = !(Cloud.me?.ai && set.showAIButton);
 }
 $("chatpill").innerHTML = icon("chat") + "<span>Chat</span>";

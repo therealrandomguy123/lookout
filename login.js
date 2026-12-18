@@ -71,7 +71,7 @@ $("door").onsubmit = async (e) => {
     if (linkInvite && !isPriority) $("intro").textContent = "You've been invited! Pick a username and password to make your account.";
     $("swap").hidden = !signupOpen && !linkInvite;
     if (isPrivate && !signupOpen) $("intro").textContent = "This Lookout is private. Sign in to continue.";
-    if (isPrivate) { $("brand").textContent = "Lookout Owner"; document.title = "Lookout Owner"; }
+    if (isPrivate) { $("brand").textContent = "Lookout"; document.title = "Lookout"; }
     if (isPriority) {
       $("brand").textContent = "Lookout Priority";
       document.title = "Lookout Priority";

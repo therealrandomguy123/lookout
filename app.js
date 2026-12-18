@@ -403,8 +403,17 @@ const INTERNAL = {
 // "Ask AI about this page" copies the text of the page you're on (or what you've selected) and
 // hands it to the AI tab, which attaches it to your next question. Nothing is sent until you ask.
 const openAI = () => (Cloud.me?.ai ? openInternal("lookout://ai") : toast("The AI isn't set up on this Lookout yet."));
-let aiAttach = null;
+let aiAttach = null, aiAsk = "";
 window.lookoutTakeAttach = () => { const a = aiAttach; aiAttach = null; return a; };
+window.lookoutTakeAsk = () => { const q = aiAsk; aiAsk = ""; return q; };
+// Opens the AI, and asks it a question if one is given (the start page's Ask AI button).
+function askAI(text) {
+  if (!Cloud.me?.ai) return toast("The AI isn't set up on this Lookout yet.");
+  aiAsk = String(text || "").slice(0, 8000);
+  const open = tabs.find((t) => t.url === "lookout://ai");
+  openAI();
+  if (open && aiAsk) try { open.frame?.element.contentWindow?.lookoutTakeAttach?.(); } catch {}
+}
 function pageForAI(tab) {
   if (!tab || !tab.url || INTERNAL[tab.url] || !tab.frame?.element) return null;
   let doc;
@@ -612,8 +621,20 @@ $("divider").onpointerdown = (e) => {
 
 // ---------- drawing ----------
 let shown, savedTabs = "";
+// Hiding the tabs: the tabs button at the left of the toolbar hides and shows them. While they're
+// hidden it shows how many tabs are open.
+function drawTabsToggle() {
+  const hide = !!set.hideTabs;
+  document.body.classList.toggle("notabs", hide);
+  const b = $("tabsbtn");
+  b.setAttribute("aria-pressed", String(hide));
+  b.setAttribute("aria-label", hide ? `Show tabs (${tabs.length} open)` : "Hide tabs");
+  b.title = (hide ? "Show tabs" : "Hide tabs") + ` (${keyFor("toggleTabs")})`;
+  if (hide) b.dataset.n = tabs.length > 99 ? "99+" : String(tabs.length); else delete b.dataset.n;
+}
 function draw(force) {
   if (!current) return;
+  if (set.hideTabs) drawTabsToggle();
   const panes = split ? [[split.a, 0, split.ratio], [split.b, split.ratio, 1 - split.ratio]] : [[current, 0, 1]];
   let startPane = null;
   for (const tab of tabs) {
@@ -669,7 +690,7 @@ function draw(force) {
     address.value = current.url || "";
     shown = current.url;
   }
-  const brand = { private: "Lookout Owner", priority: "Lookout Priority" }[Cloud.me?.site] || "Lookout";
+  const brand = Cloud.me?.site === "priority" ? "Lookout Priority" : "Lookout";
   document.title = current.url ? `${current.title} - ${brand}` : brand;
 }
 function rememberTabs() {
@@ -751,6 +772,7 @@ const actions = {
     toast(had ? "Removed from your start page" : "Added to your start page");
   },
   history: () => openHistory(), settings: () => openSettings(), cloak: () => openCloak(), help: () => openShortcuts(), chat: () => (Cloud.me?.chat ? openChat() : toast("The chat isn't set up on this Lookout.")), youtube: () => openYouTube(), ai: () => openAI(), askPage: () => askAboutPage(),
+  toggleTabs: () => { set.hideTabs = !set.hideTabs; drawTabsToggle(); toast(set.hideTabs ? `Tabs hidden. ${keyFor("toggleTabs")} or the tabs button brings them back.` : "Tabs showing"); },
   full: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()),
 };
 for (const b of document.querySelectorAll("[data-icon]")) b.innerHTML = icon(b.dataset.icon);
@@ -860,6 +882,7 @@ function applySettings() {
   root.fontSize = (16 * set.size) / 100 + "px";
   document.querySelector("[name=theme-color]").content = theme.colors.deep;
   document.body.classList.toggle("side", set.tabSide === "left");
+  drawTabsToggle();
   document.body.classList.toggle("compact", set.compact);
   const usePicture = set.background === "picture" && !!picture;
   $("wall").hidden = !usePicture;
@@ -867,7 +890,7 @@ function applySettings() {
   Sky.set({
     mode: usePicture ? "picture" : set.background === "picture" ? "live" : set.background,
     stars: set.stars, glow: set.glow, speed: set.speed, shooting: set.shooting, parallax: set.parallax, colors: theme.colors,
-    spot: set.startLayout === "center" ? [0.5, 0.74] : [0.72, 0.38],
+    spot: set.startLayout === "center" ? [0.5, 0.9] : [0.72, 0.38],
   });
   for (const el of document.querySelectorAll("[data-show]")) el.hidden = !set[el.dataset.show];
   for (const el of document.querySelectorAll("[data-do]")) {

@@ -7,28 +7,37 @@
 <title>New Tab</title>
 <style>
   html,body{height:100%;margin:0;background:#07040f;color:#f1ebff;font:400 16px/1.5 system-ui,"Segoe UI",sans-serif;}
-  #frame{position:fixed;inset:0;width:100%;height:100%;border:0;}
-  #fallback{position:fixed;inset:0;display:none;place-content:center;text-align:center;padding:24px;}
-  #fallback.show{display:grid;}
-  #fallback .card{max-width:30rem;margin:auto;background:rgb(36 20 74 / .6);border:1px solid rgb(255 255 255 / .14);border-radius:20px;padding:2rem;}
-  h1{font-weight:300;letter-spacing:-.02em;}
-  input{width:100%;height:2.8rem;margin:.8rem 0;padding:0 .9rem;border-radius:10px;border:1px solid rgb(255 255 255 / .2);background:rgb(0 0 0 / .3);color:inherit;font:inherit;}
+  #frame{position:fixed;inset:0;width:100%;height:100%;border:0;visibility:hidden;}
+  #frame.on{visibility:visible;}
+  #card{position:fixed;inset:0;display:none;place-content:center;text-align:center;padding:24px;}
+  #card.show{display:grid;}
+  .box{max-width:30rem;margin:auto;background:rgb(36 20 74 / .6);border:1px solid rgb(255 255 255 / .14);border-radius:20px;padding:2rem;}
+  h1{margin:0 0 .4rem;font-weight:600;letter-spacing:-.02em;}
+  #why{margin:0;color:#cbbff0;}
+  .spin{width:2rem;height:2rem;margin:1.2rem auto 0;border-radius:50%;border:3px solid rgb(255 255 255 / .15);border-top-color:#a97bff;animation:s 1s linear infinite;}
+  @keyframes s{to{transform:rotate(360deg)}}
+  #fix{margin-top:1.2rem;}
+  label{display:block;text-align:left;font-size:.9rem;color:#cbbff0;}
+  input{display:block;width:100%;box-sizing:border-box;height:2.8rem;margin:.4rem 0 .9rem;padding:0 .9rem;border-radius:10px;border:1px solid rgb(255 255 255 / .2);background:rgb(0 0 0 / .3);color:inherit;font:inherit;}
   button{height:3rem;padding:0 1.4rem;border:0;border-radius:12px;background:#a97bff;color:#160a26;font:600 1rem system-ui;cursor:pointer;}
-  a{color:#a97bff;}
+  button.plain{background:none;color:#cbbff0;text-decoration:underline;height:auto;padding:.6rem;}
 </style>
 </head>
 <body>
-<!-- Lookout launcher, downloaded from __NAME__. Open this file to start Lookout in a
-     blank tab. It loads Lookout's own launcher page, so everything works (signed in, saves). -->
+<!-- Lookout launcher, downloaded from __NAME__. Open this file to start Lookout in a blank tab.
+     It checks that Lookout is answering first, waits while it wakes up, and only then opens it. -->
 <iframe id="frame" title="Launcher" allow="fullscreen; autoplay; encrypted-media; picture-in-picture; clipboard-read; clipboard-write"></iframe>
-<div id="fallback">
-  <div class="card">
+<div id="card" role="status">
+  <div class="box">
     <h1>Lookout</h1>
-    <p id="why">Waking up Lookout. The first visit after a break can take up to a minute.</p>
-    <label>Your Lookout address
+    <p id="why">Waking up Lookout. After a break this can take up to a minute.</p>
+    <div class="spin" id="spin"></div>
+    <div id="fix" hidden>
+      <label for="url">Lookout address</label>
       <input id="url" type="url" inputmode="url" placeholder="__URL__" autocomplete="off" spellcheck="false">
-    </label>
-    <button id="save">Open launcher</button>
+      <button id="save" type="button">Try this address</button>
+      <div><button id="retry" class="plain" type="button">Try again</button></div>
+    </div>
   </div>
 </div>
 <script>
@@ -37,30 +46,61 @@
   var DEFAULT_URL = "__URL__";
   var KEY = "__KEY__";
   var $ = function (id) { return document.getElementById(id); };
-  function base(u) { try { return new URL(u).origin + "/"; } catch (e) { return ""; } }
-  function load() {
-    var saved = "";
-    try { saved = localStorage.getItem(KEY) || ""; } catch (e) {}
-    var url = base(saved) || base(DEFAULT_URL);
-    $("url").value = url;
-    var frame = $("frame");
-    var ok = false;
-    frame.onload = function () { ok = true; $("fallback").classList.remove("show"); };
-    frame.src = url + "go";
-    // If it hasn't loaded in a few seconds, show the manual card.
-    setTimeout(function () { if (!ok) $("fallback").classList.add("show"); }, 4000);
-    setTimeout(function () {
-      if (!ok) $("why").textContent = "Couldn't reach Lookout. Check the address below,.";
-    }, 70000);
+  function base(u) { try { var x = new URL(u); return /^https?:$/.test(x.protocol) ? x.origin + "/" : ""; } catch (e) { return ""; } }
+  var saved = "";
+  try { saved = base(localStorage.getItem(KEY) || ""); } catch (e) {}
+  var run = 0;
+  // Asks Lookout's /api/ping. Render's own error pages ("Not Found", "Bad Gateway") don't count.
+  function ping(url) {
+    var c = new AbortController();
+    var t = setTimeout(function () { c.abort(); }, 20000);
+    return fetch(url + "api/ping?l=" + Date.now(), { cache: "no-store", signal: c.signal })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { clearTimeout(t); return !!(j && j.t); }, function () { clearTimeout(t); return false; });
+  }
+  function show(text, fix) {
+    $("card").classList.add("show");
+    $("why").textContent = text;
+    $("spin").hidden = !!fix;
+    $("fix").hidden = !fix;
+  }
+  function open(url) {
+    $("card").classList.remove("show");
+    $("frame").classList.add("on");
+    $("frame").src = url + "go";
+  }
+  // Tries each address in turn, for up to about 90 seconds, so a sleeping site has time to wake.
+  function start(list) {
+    var me = ++run, began = Date.now(), i = 0;
+    list = list.filter(function (u, k) { return u && list.indexOf(u) === k; });
+    $("url").value = list[0] || "";
+    var slow = setTimeout(function () { if (me === run) show("Waking up Lookout. After a break this can take up to a minute."); }, 1200);
+    (function next() {
+      if (me !== run) return;
+      var url = list[i % list.length];
+      ping(url).then(function (up) {
+        if (me !== run) return;
+        if (up) {
+          clearTimeout(slow);
+          if (url !== saved && saved) { try { localStorage.removeItem(KEY); } catch (e) {} }
+          return open(url);
+        }
+        i++;
+        if (Date.now() - began < 90000) return setTimeout(next, i % list.length ? 0 : 3000);
+        clearTimeout(slow);
+        show("Lookout isn't answering at " + list[0].replace(/^https?:\/\//, "").replace(/\/$/, "") + ". It might be down for a bit, or its address changed. Try again in a minute, or type the new address.", true);
+      });
+    })();
   }
   $("save").addEventListener("click", function () {
     var url = base($("url").value);
     if (!url) { $("why").textContent = "Type a full web address, like __URL__"; return; }
     try { localStorage.setItem(KEY, url); } catch (e) {}
-    $("fallback").classList.remove("show");
-    $("frame").src = url + "go";
+    saved = url;
+    start([url]);
   });
-  load();
+  $("retry").addEventListener("click", function () { start([saved, base(DEFAULT_URL)]); });
+  start([saved, base(DEFAULT_URL)]);
 </script>
 </body>
 </html>

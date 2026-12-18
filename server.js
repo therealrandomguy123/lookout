@@ -309,13 +309,14 @@ function aiCount(id, add = 0) {
   if (add) aiUse.set(id, { day: aiDay(), n });
   return n;
 }
-const AI_SYSTEM = () => `You are Lookout's built-in assistant. Lookout is a web browser that runs inside a web page.
+const AI_SYSTEM = () => `You are the AI assistant built into Lookout, a web browser that runs inside a web page.
 Be genuinely helpful, accurate and clear. Answer directly; use short paragraphs, and Markdown (lists, **bold**, code blocks) when it helps.
 If you aren't sure of something, say so rather than guessing. You can't browse the web or see the user's screen, except page text the user chooses to attach.
 Today's date is ${new Date().toISOString().slice(0, 10)}.`;
 // Streams one answer from one provider. Calls onText for each piece. Throws {retry:true} to move on.
 async function aiStream(p, messages, system, onText, signal) {
   const anthropic = p.kind === "anthropic";
+  if (anthropic) system = "You are Claude, made by Anthropic. " + system;
   const r = await fetch(p.base + (anthropic ? "/messages" : "/chat/completions"), {
     method: "POST", signal,
     headers: anthropic
@@ -1033,7 +1034,7 @@ function sendLauncher(req, res, kind = "open") {
   if (!/^[a-z0-9.-]+(:\d+)?$/i.test(host)) return res.writeHead(400).end();
   const here = `${isHttps(req) ? "https" : "http"}://${host}/`;
   let origin = here, name, key;
-  if (kind === "own") [name, key] = PRIVATE ? ["Lookout Owner", "lookout-launch-url-private"] : PRIORITY ? ["Lookout Priority", "lookout-launch-url-priority"] : OPEN_LAUNCHER;
+  if (kind === "own") [name, key] = PRIVATE ? ["Lookout", "lookout-launch-url-private"] : PRIORITY ? ["Lookout Priority", "lookout-launch-url-priority"] : OPEN_LAUNCHER;
   else if (kind === "priority") { origin = baseOf(prioritySite()); [name, key] = ["Lookout Priority", "lookout-launch-url-priority"]; }
   else { origin = (ROOMY && baseOf(FRIENDS_SITE)) || here; [name, key] = OPEN_LAUNCHER; }
   if (!origin) return res.writeHead(404, { "Content-Type": "text/plain" }).end("No launcher here.");

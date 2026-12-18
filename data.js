@@ -18,10 +18,10 @@ const ENGINES = {
 };
 const DEFAULTS = {
   theme: "galaxy", accent: "", background: "live", stars: 60, glow: 65, speed: 40, shooting: true, parallax: true, pictureDim: 35,
-  clear: 60, blur: 22, corners: 18, size: 100, compact: false, tabSide: "top", tabIcons: true,
+  clear: 60, blur: 22, corners: 18, size: 100, compact: false, tabSide: "top", hideTabs: false, tabIcons: true,
   showHome: true, showStar: true, showSplit: true, showDark: true, showZoom: false, showFull: true, showHistory: true, showCloak: true,
-  startLayout: "center", showQuick: true, showChat: true, showClock: true, clock24: false, seconds: false, showDate: true, showGreeting: true, name: "", showSearch: true,
-  showTiles: true, tileSize: "m", tileLabels: true, showWeather: true, city: null, unit: "f", showNotes: true, showFeedback: true, showShare: true, showYouTube: true, showAI: true, showAIButton: true,
+  startLayout: "center", showLogo: true, showQuick: false, showChat: true, showClock: false, clock24: false, seconds: false, showDate: false, showGreeting: false, name: "", showSearch: true,
+  showTiles: true, tileSize: "m", tileLabels: true, showWeather: false, city: null, unit: "f", showNotes: false, showFeedback: true, showShare: true, showYouTube: true, showAI: true, showAIButton: true,
   startup: "restore", homePage: "", engine: "ddg", customEngine: "", newTabNext: false, linksBehind: false, confirmClose: true, suggest: true,
   zoom: 100, siteZoom: true, dark: false, blockAds: true, blockPopups: true, realPopups: true, transport: "epoxy",
   keepHistory: true, historyDays: 90, saveSites: true, wipeOnSignOut: true, keysOn: true,
@@ -31,14 +31,15 @@ const ACTIONS = {
   nextTab: ["Next tab", "Alt+]"], prevTab: ["Previous tab", "Alt+["], address: ["Go to the address bar", "Alt+L"],
   back: ["Back", "Alt+ArrowLeft"], forward: ["Forward", "Alt+ArrowRight"], reload: ["Reload", "Alt+R"], home: ["Start page", "Alt+Home"],
   split: ["Split screen", "Alt+S"], cloak: ["Open in a blank tab", "Alt+K"], zoomIn: ["Zoom in", "Alt+="], zoomOut: ["Zoom out", "Alt+-"], zoomReset: ["Normal zoom", "Alt+0"],
-  dark: ["Dark pages on or off", "Alt+N"], star: ["Add to start page", "Alt+B"], history: ["History", "Alt+H"], settings: ["Settings", "Alt+,"], full: ["Full screen", "Alt+Enter"], help: ["Keyboard shortcuts", "Alt+/"], chat: ["Chat", "Alt+C"], youtube: ["YouTube", "Alt+Y"], ai: ["AI", "Alt+A"], askPage: ["Ask AI about this page", "Alt+Q"],
+  dark: ["Dark pages on or off", "Alt+N"], star: ["Add to start page", "Alt+B"], history: ["History", "Alt+H"], settings: ["Settings", "Alt+,"], full: ["Full screen", "Alt+Enter"], help: ["Keyboard shortcuts", "Alt+/"], chat: ["Chat", "Alt+C"], youtube: ["YouTube", "Alt+Y"], ai: ["AI", "Alt+A"], toggleTabs: ["Hide or show tabs", "Alt+X"], askPage: ["Ask AI about this page", "Alt+Q"],
 };
 const uid = () => Math.random().toString(36).slice(2, 10);
 const freshProfile = () => ({
   settings: {}, keys: {}, notes: "", tabs: [], active: 0, history: [], icons: {}, zooms: {},
-  tiles: [["Wikipedia", "https://en.wikipedia.org/"], ["YouTube", "https://www.youtube.com/"], ["Reddit", "https://www.reddit.com/"], ["GitHub", "https://github.com/"], ["Twitch", "https://www.twitch.tv/"]]
-    .map(([title, url]) => ({ id: uid(), title, url })),
+  tiles: [], tidy: 1, // the start page begins empty; people add their own sites
 });
+// The sites Lookout used to start everyone with. Taken off once, in 5.4, for people who still had them.
+const OLD_TILES = new Set(["https://en.wikipedia.org/", "https://www.youtube.com/", "https://www.reddit.com/", "https://github.com/", "https://www.twitch.tv/"]);
 
 let profile = freshProfile();
 let picture = ""; // your own background
@@ -61,7 +62,10 @@ const Cloud = {
     this.versions = (await Vault.get("versions")) || {};
     this.siteHash = (await Vault.get("siteHash")) || "";
     const [p, pic] = await Promise.all([this.pull("profile"), this.pull("picture")]);
-    if (p) profile = { ...freshProfile(), ...p };
+    if (p) {
+      profile = { ...freshProfile(), ...p };
+      if (!p.tidy) { profile.tiles = (profile.tiles || []).filter((t) => !OLD_TILES.has(t.url)); profile.tidy = 1; this.touch("profile"); }
+    }
     else {
       try { // saved pages from the first version of this site
         const old = JSON.parse(localStorage.getItem("lookout-saved"));
