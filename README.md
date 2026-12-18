@@ -119,7 +119,18 @@ Each site's main address is its download page, and `/get` shows the same page. L
 
 **Every download is the normal launcher.** The download page on all three sites gives `Lookout.html`, which opens the friends' site. Your own launcher (`Lookout Owner.html`) is only in Settings → Account on your private site. The priority launcher only shows up inside Lookout for people you've given priority.
 
-**YouTube app:** YouTube opens like an app. The start page has a YouTube button, Alt+Y opens it too, and so does typing `lookout://youtube`. A YouTube tab shows a YouTube icon and the word YouTube where the address would be; click it to see the real address. The button can be turned off in Settings → Start page.
+**YouTube app (`/youtube`):** Lookout has its own YouTube app, in a TV-style layout. The start page's YouTube button opens it, and so do Alt+Y and typing `lookout://youtube`. It has popular videos, search, a Watched list, and arrow-key moving like a TV. Videos play in YouTube's official embedded player, which loads straight from YouTube on the viewer's own connection. You can also paste any YouTube link into Search to play it. Typing youtube.com in the address bar still opens it through the proxy like any other site.
+
+Search and the popular list need a free YouTube API key. Without one, the app still plays pasted links.
+
+1. Go to console.cloud.google.com and sign in with a Google account.
+2. Make a new project (any name).
+3. Open **APIs & Services → Library**, search for **YouTube Data API v3**, and press **Enable**.
+4. Open **APIs & Services → Credentials → Create credentials → API key**, and copy the key.
+5. Optional but safer: on that key, choose **Restrict key → YouTube Data API v3**.
+6. In Render, add `YOUTUBE_API_KEY` with that key on each site.
+
+A free key allows about 100 searches a day across everyone. Lookout keeps answers for an hour, so repeated searches are free, and each person gets 40 searches an hour.
 
 **Which Lookout am I on?** Your private site shows a gold **Owner** badge in the address bar and on the start page, the priority site shows a purple **Priority** badge, and the friends' site just says Lookout.
 

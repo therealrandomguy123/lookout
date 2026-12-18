@@ -208,7 +208,7 @@ const publicFiles = {
   "/go": local("blank.html"), "/get": local("get.html"),
 };
 const privateFiles = {
-  "/data.js": local("data.js"), "/app.js": local("app.js"), "/chat.js": local("chat.js"), "/chat.css": local("chat.css"), "/home.js": local("home.js"), "/panels.js": local("panels.js"),
+  "/data.js": local("data.js"), "/app.js": local("app.js"), "/chat.js": local("chat.js"), "/chat.css": local("chat.css"), "/youtube.js": local("youtube.js"), "/youtube.css": local("youtube.css"), "/home.js": local("home.js"), "/panels.js": local("panels.js"),
   "/sw.js": local("sw.js"),
   "/scramjet/scramjet.js": engine("scramjet", "scramjet.js"),
   "/scramjet/scramjet.wasm": engine("scramjet", "scramjet.wasm"),
@@ -223,7 +223,7 @@ const privateFiles = {
 const assets = new Map();
 const TEMPLATED = new Set([".html", ".css"]);
 const COMPRESS = new Set([".html", ".css", ".js", ".svg", ".wasm"]);
-const allFiles = [...new Set([...Object.values(publicFiles), ...Object.values(privateFiles), local("index.html"), local("login.html"), local("admin.html"), local("admin.js"), local("chat.html")])];
+const allFiles = [...new Set([...Object.values(publicFiles), ...Object.values(privateFiles), local("index.html"), local("login.html"), local("admin.html"), local("admin.js"), local("chat.html"), local("youtube.html")])];
 export const BUILD = (() => {
   const h = crypto.createHash("sha1");
   for (const f of allFiles.sort()) h.update(fs.readFileSync(f));
@@ -280,6 +280,64 @@ async function sendFile(req, res, file, isPrivate = false) {
 setTimeout(() => { for (const f of allFiles) { const a = asset(f); if (COMPRESS.has(a.ext)) squeeze(a, "br"); } }, 50).unref?.();
 
 // ---------- account requests ----------
+// ---------- YouTube app ----------
+// Search uses YouTube's official Data API with the owner's key (YOUTUBE_API_KEY in Render).
+// Videos play in YouTube's official embedded player, straight from YouTube to the viewer.
+const YT_KEY = String(process.env.YOUTUBE_API_KEY || "").trim();
+const YT_API = String(process.env.YOUTUBE_API_BASE || "https://www.googleapis.com/youtube/v3").replace(/\/+$/, "");
+const ytCache = new Map();
+const ytTries = new Map(); // a free key allows about 100 searches a day, so each person gets 40 an hour
+function ytAllowed(id) {
+  const now = Date.now();
+  const list = (ytTries.get(id) || []).filter((t) => now - t < 3_600_000);
+  if (list.length >= 40) return false;
+  list.push(now);
+  ytTries.set(id, list);
+  return true;
+}
+const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+const unescapeHtml = (t) => String(t || "").replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, c) =>
+  c[0] === "#" ? String.fromCodePoint(c[1].toLowerCase() === "x" ? parseInt(c.slice(2), 16) : Number(c.slice(1))) : ENTITIES[c.toLowerCase()] ?? m);
+function ytLength(iso) {
+  const m = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(iso || "");
+  if (!m) return "";
+  const h = Number(m[1] || 0) * 24 + Number(m[2] || 0), min = Number(m[3] || 0), s = String(Number(m[4] || 0)).padStart(2, "0");
+  return h ? `${h}:${String(min).padStart(2, "0")}:${s}` : `${min}:${s}`;
+}
+const ytItem = (v) => ({
+  id: v.id, title: unescapeHtml(v.snippet?.title), channel: unescapeHtml(v.snippet?.channelTitle), published: v.snippet?.publishedAt || null,
+  length: v.snippet?.liveBroadcastContent === "live" ? "LIVE" : ytLength(v.contentDetails?.duration), views: Number(v.statistics?.viewCount) || null,
+});
+async function ytGet(pathname, params) {
+  const u = new URL(YT_API + pathname);
+  for (const [k, v] of Object.entries({ ...params, key: YT_KEY })) u.searchParams.set(k, v);
+  let r, body = {};
+  try {
+    r = await fetch(u, { signal: AbortSignal.timeout(10_000) });
+    body = await r.json().catch(() => ({}));
+  } catch { throw new Problem(502, "YouTube didn't answer. Try again in a moment."); }
+  if (!r.ok) {
+    const reason = body?.error?.errors?.[0]?.reason || "";
+    if (reason === "quotaExceeded" || reason === "dailyLimitExceeded") throw new Problem(503, "YouTube search has used up today's free allowance. It resets at midnight Pacific time.");
+    if (/key/i.test(reason) || /API key/i.test(body?.error?.message || "")) throw new Problem(503, "The YouTube API key isn't working. The owner should check YOUTUBE_API_KEY in Render.");
+    throw new Problem(502, "YouTube didn't answer. Try again in a moment.");
+  }
+  return body;
+}
+async function ytCached(key, ms, make) {
+  const hit = ytCache.get(key);
+  if (hit && Date.now() - hit.at < ms) return hit.data;
+  const data = await make();
+  ytCache.set(key, { at: Date.now(), data });
+  if (ytCache.size > 400) ytCache.delete(ytCache.keys().next().value);
+  return data;
+}
+async function ytVideos(ids) {
+  if (!ids.length) return [];
+  const found = await ytGet("/videos", { part: "snippet,contentDetails,statistics", id: ids.join(","), maxResults: 50 });
+  const byId = new Map((found.items || []).map((v) => [v.id, ytItem(v)]));
+  return ids.map((id) => byId.get(id)).filter(Boolean);
+}
 class Problem extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
@@ -395,6 +453,30 @@ async function api(req, res, url) {
       // The address in the Share guide: the priority site's (it looks like a plain calculator site) when
       // there is one, otherwise the open site. Every download page there gives the normal launcher.
       share: shareSite(req), shareSignup: ROOMY ? (openSiteInfo(), openInfo?.signup || "open") : (await openSiteInfo()).signup });
+  }
+  if (route === "GET /api/youtube/home") {
+    if (!YT_KEY) return send({ ready: false });
+    const popular = await ytCached("popular", 30 * 60_000, async () =>
+      (await ytGet("/videos", { part: "snippet,contentDetails,statistics", chart: "mostPopular", regionCode: "US", maxResults: 24 })).items.map(ytItem));
+    return send({ ready: true, popular });
+  }
+  if (route === "GET /api/youtube/search") {
+    if (!YT_KEY) throw new Problem(503, "Search isn't set up yet. The owner needs to add a YouTube API key.");
+    const q = String(url.searchParams.get("q") || "").trim().slice(0, 100);
+    const page = String(url.searchParams.get("page") || "").replace(/[^\w-]/g, "").slice(0, 60);
+    if (!q) throw new Problem(400, "Type something to search for.");
+    const key = "s:" + q.toLowerCase() + ":" + page;
+    if (!ytCache.has(key) && !ytAllowed(me.id)) throw new Problem(429, "That's a lot of searches. Try again in a little while.");
+    return send(await ytCached(key, 60 * 60_000, async () => {
+      const found = await ytGet("/search", { part: "snippet", type: "video", q, maxResults: 24, safeSearch: "moderate", ...(page ? { pageToken: page } : {}) });
+      return { items: await ytVideos(found.items.map((i) => i.id?.videoId).filter(Boolean)), next: found.nextPageToken || null };
+    }));
+  }
+  if (route === "GET /api/youtube/video") {
+    const id = String(url.searchParams.get("id") || "");
+    if (!/^[\w-]{11}$/.test(id)) throw new Problem(400, "That isn't a YouTube video.");
+    if (!YT_KEY) return send({ id, title: "", channel: "" });
+    return send(await ytCached("v:" + id, 60 * 60_000, async () => (await ytVideos([id]))[0] || { id, title: "", channel: "" }));
   }
   if (route === "POST /api/signout-all") {
     await store.endSessions(me.id);
@@ -860,8 +942,9 @@ async function handle(req, res) {
     if (!PRIVATE || !me || !isOwner(me.username)) return res.writeHead(404, { "Content-Type": "text/plain" }).end("Nothing here.");
     return sendFile(req, res, local(url.pathname === "/admin" ? "admin.html" : "admin.js"), true);
   }
-  if (!me && url.pathname === "/chat") return res.writeHead(302, { Location: "/" }).end();
+  if (!me && (url.pathname === "/chat" || url.pathname === "/youtube")) return res.writeHead(302, { Location: "/" }).end();
   if (!me) return res.writeHead(401, { "Content-Type": "text/plain" }).end("Sign in first.");
+  if (url.pathname === "/youtube") return sendFile(req, res, local("youtube.html"), true);
   if (url.pathname === "/download/launcher/own") return sendLauncher(req, res, "own");
   if (url.pathname === "/download/launcher/priority") {
     if (ROOMY || !(await hasPriority(me.id))) return res.writeHead(404, { "Content-Type": "text/plain" }).end("Nothing here.");

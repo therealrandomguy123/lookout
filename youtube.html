@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>YouTube</title>
+<link rel="icon" href="/icon.svg?v=__V__">
+<link rel="stylesheet" href="/youtube.css?v=__V__">
+</head>
+<body>
+<nav id="rail" aria-label="YouTube">
+  <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="1.5" y="4.5" width="21" height="15" rx="4.5" fill="#ff1f1f"/><path d="M10 8.6v6.8l5.8-3.4z" fill="#fff"/></svg></span>
+  <button type="button" class="nav" data-view="search" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><span>Search</span></button>
+  <button type="button" class="nav" data-view="home" aria-label="Home"><svg viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z"/></svg><span>Home</span></button>
+  <button type="button" class="nav" data-view="recent" aria-label="Watched"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span>Watched</span></button>
+</nav>
+
+<main id="main">
+  <header id="hero">
+    <div id="backdrop" aria-hidden="true"></div>
+    <div class="info">
+      <p id="kicker"></p>
+      <h1 id="htitle"></h1>
+      <p id="hmeta"></p>
+    </div>
+  </header>
+  <form id="searchbar" role="search" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
+    <input id="q" type="search" placeholder="Search YouTube, or paste a video link" autocomplete="off" spellcheck="false" enterkeyhint="search" aria-label="Search YouTube">
+  </form>
+  <div id="rows"></div>
+  <p id="note" role="status"></p>
+</main>
+
+<div id="player" hidden role="dialog" aria-modal="true" aria-labelledby="ptitle">
+  <div class="screen"><div id="screen"></div></div>
+  <div class="pinfo">
+    <button type="button" id="back" class="pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg>Back</button>
+    <div class="ptext"><h2 id="ptitle"></h2><p id="pmeta"></p></div>
+  </div>
+  <section id="upnext" aria-label="Up next"></section>
+</div>
+
+<script src="/youtube.js?v=__V__"></script>
+</body>
+</html>

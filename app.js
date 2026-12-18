@@ -384,25 +384,25 @@ function makeFrame(tab) {
 }
 // ---------- apps: YouTube opens like an app instead of a website ----------
 const APPS = { youtube: { name: "YouTube", url: "https://www.youtube.com/", hosts: /(^|\.)(youtube\.com|youtu\.be)$/i } };
-// Which app a tab is showing, from its address: any YouTube page shows as the YouTube app.
-const appOf = (tab) => (tab?.url && !INTERNAL[tab.url] ? Object.keys(APPS).find((k) => APPS[k].hosts.test(hostOf(tab.url))) : null) || null;
-// Opens YouTube in its app tab, reusing it if it's already open.
-function openYouTube() {
-  const open = tabs.find((t) => appOf(t) === "youtube");
-  if (open) return select(open);
-  if (current && !current.url) return visit(APPS.youtube.url, current);
-  if (!controller) return toast(failed || "Still starting. Try again in a moment.");
-  newTab(APPS.youtube.url);
-}
+// Which app a tab is showing: Lookout's YouTube app, or any YouTube page opened through the proxy.
+const appOf = (tab) => !tab?.url ? null : tab.url === "lookout://youtube" ? "youtube"
+  : (!INTERNAL[tab.url] && Object.keys(APPS).find((k) => APPS[k].hosts.test(hostOf(tab.url)))) || null;
+// The YouTube button, Alt+Y and lookout://youtube open Lookout's own YouTube app (search, plus
+// YouTube's official player). youtube.com typed in the address bar still goes through the proxy.
+const openYouTube = () => openInternal("lookout://youtube");
 $("appchip").onclick = () => { document.body.classList.add("showaddr"); $("address").focus(); $("address").select(); };
 $("address").addEventListener("blur", () => document.body.classList.remove("showaddr"));
 // Lookout's own pages, like the chat, open in a tab without going through the engine.
-const INTERNAL = { "lookout://chat": { path: "/chat", title: "Chat", icon: "chat" }, "lookout://admin": { path: "/admin", title: "Admin", icon: "shield" } };
+const INTERNAL = {
+  "lookout://chat": { path: "/chat", title: "Chat", icon: "chat" }, "lookout://admin": { path: "/admin", title: "Admin", icon: "shield" },
+  "lookout://youtube": { path: "/youtube", title: "YouTube", allow: "autoplay; fullscreen; encrypted-media; picture-in-picture; clipboard-write" },
+};
 function makeInternal(tab, url) {
   const el = document.createElement("iframe");
   el.title = INTERNAL[url].title;
   el.className = "internal";
-  el.allow = "clipboard-write";
+  el.allow = INTERNAL[url].allow || "clipboard-write";
+  el.allowFullscreen = true;
   el.addEventListener("load", () => {
     tab.loading = false;
     try { el.contentWindow.addEventListener("keydown", onKey, true); } catch {}
@@ -458,8 +458,13 @@ function load(tab, url, step) {
   draw(tab === current);
 }
 function visit(text, tab = current) {
-  if (String(text).trim().toLowerCase() === "lookout://youtube") return openYouTube();
-  if (INTERNAL[String(text).trim().toLowerCase()]) return load(tab, String(text).trim().toLowerCase());
+  const inner = String(text).trim().toLowerCase();
+  if (INTERNAL[inner]) {
+    // Lookout's own pages open once: typing one that's already open switches to it.
+    const open = tabs.find((t) => t.url === inner && t !== tab);
+    if (open) { select(open); if (!tab.url) closeTab(tab); return; }
+    return load(tab, inner);
+  }
   const url = toUrl(text);
   if (!url) return;
   if (!controller) return toast(failed || "Still starting. Try again in a moment.");
@@ -596,7 +601,7 @@ function draw(force) {
     if (tab.face !== face) {
       tab.face = face;
       tab.mark.className = face === "busy" ? "spinner" : face.startsWith("internal") ? "inner" : face.startsWith("app:") ? "appmark" : "";
-      if (face.startsWith("internal")) tab.mark.innerHTML = icon(INTERNAL[tab.url].icon);
+      if (face.startsWith("internal")) tab.mark.innerHTML = tab.url === "lookout://youtube" ? YT_MARK : icon(INTERNAL[tab.url].icon);
       else if (face === "app:youtube") tab.mark.innerHTML = YT_MARK;
       else tab.mark.replaceChildren(...(face && face !== "busy" ? [iconEl(tab.url)] : []));
     }
@@ -662,7 +667,7 @@ function openInBlank(path = "/", guardCurrent = false) {
   const head = "<title>" + (name ? esc(name) : "about:blank") + "</title>" + (ic ? '<link rel="icon" href="' + esc(ic) + '">' : "");
   win.document.open();
   const guard = '<scr' + 'ipt>addEventListener("beforeunload",function(e){var k=false;try{k=document.querySelector("iframe").contentWindow.lookoutConfirmClose();}catch(x){k=true;}if(k){e.preventDefault();e.returnValue="Leave?";}})</scr' + 'ipt>';
-  win.document.write('<!doctype html><html><head><meta charset="utf-8">' + head + '<style>html,body,iframe{margin:0;height:100%;width:100%;border:0;display:block}</style></head><body><iframe src="' + location.origin + esc(path) + '" allow="fullscreen; clipboard-read; clipboard-write"></iframe>' + guard + '</body></html>');
+  win.document.write('<!doctype html><html><head><meta charset="utf-8">' + head + '<style>html,body,iframe{margin:0;height:100%;width:100%;border:0;display:block}</style></head><body><iframe src="' + location.origin + esc(path) + '" allow="fullscreen; autoplay; encrypted-media; picture-in-picture; clipboard-read; clipboard-write"></iframe>' + guard + '</body></html>');
   win.document.close();
   toast("Opened in a blank tab");
 }

@@ -29,7 +29,7 @@ const SECTIONS = [
     toggle("showHome", "Start page button"), toggle("showStar", "Add to start page button"), toggle("showDark", "Dark pages button"), toggle("showSplit", "Split screen button"),
     toggle("showZoom", "Zoom buttons"), toggle("showFull", "Full screen button"), toggle("showHistory", "History button"),
     toggle("showCloak", "Blank-tab button", "Opens Lookout inside an about:blank tab to hide the address."),
-    toggle("showYouTube", "YouTube button", "Opens YouTube as an app. Alt+Y does it too."),
+    toggle("showYouTube", "YouTube button", "Opens Lookout's YouTube app: search and watch videos. Alt+Y does it too."),
     { ...toggle("showChat", "Chat button", "Opens the chat with everyone on this Lookout."), show: () => !!Cloud.me?.chat },
     { ...toggle("showShare", "Share button", "Shows a step-by-step guide for helping a friend get Lookout."), show: () => !!Cloud.me?.share },
   ]],
