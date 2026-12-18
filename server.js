@@ -334,6 +334,7 @@ async function api(req, res, url) {
   if (route === "GET /api/state") {
     return send({ ready: true, signupOpen: await signupOpen(), private: PRIVATE, priority: PRIORITY, watched: logOn(), invite: !PRIVATE && signupMode() === "invite", maintenance: maintenanceText() });
   }
+  if (route === "GET /api/download") return send(await openSiteInfo());
   if (route === "GET /api/notice") return send({ announcement: admin.announcement || null, maintenance: maintenanceText(), rev: admin.rev || 0 });
   if (route === "POST /api/salt") return send({ salt: await store.saltFor(String((await readJson(req)).username || "").slice(0, 60)) });
   if (route === "POST /api/signup") {
@@ -390,7 +391,10 @@ async function api(req, res, url) {
     return send({ id: me.id, username: me.username, versions: await store.versions(me.id), blocked: (admin.blocked || []).filter(validHost), admin: PRIVATE && isOwner(me.username), feedback: !PRIVATE, chat: chatOn(),
       site: SITE_NAME, watched: logOn(), defaults: admin.defaults || null,
       data: capFor(me.id) ? { cap: capFor(me.id) * GB, used: await monthUsedNow(me.id).catch(() => 0) } : null,
-      priority: !ROOMY && (await hasPriority(me.id)) && (await findPriority(), prioritySite()) || null });
+      priority: !ROOMY && (await hasPriority(me.id)) && (await findPriority(), prioritySite()) || null,
+      // The address in the Share guide: the priority site's (it looks like a plain calculator site) when
+      // there is one, otherwise the open site. Every download page there gives the normal launcher.
+      share: shareSite(req), shareSignup: ROOMY ? (openSiteInfo(), openInfo?.signup || "open") : (await openSiteInfo()).signup });
   }
   if (route === "POST /api/signout-all") {
     await store.endSessions(me.id);
@@ -771,11 +775,43 @@ async function adminApi(req, res, url, send) {
 
 // A launcher file with this site's address already filled in.
 const launcherTemplate = fs.readFileSync(local("launcher.html"), "utf8");
-function sendLauncher(req, res) {
+// Launchers. Anyone downloading from any site gets the normal (open site) one. Your own and the
+// priority launcher only come from inside the app, signed in.
+function shareSite(req) {
+  if (PRIORITY) return `${isHttps(req) ? "https" : "http"}://${String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim()}`;
+  findPriority(); // uses what's known now; a fresh answer is ready for the next look
+  return baseOf(prioritySite()) || (ROOMY && baseOf(FRIENDS_SITE)) || `${isHttps(req) ? "https" : "http"}://${String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim()}`;
+}
+// Sign-up rules and the activity-log notice of the open site, which every download page is for.
+// The private and priority sites ask the open site (kept a minute).
+let openInfo = null, openInfoAt = 0;
+async function openSiteInfo() {
+  if (!ROOMY || !FRIENDS_SITE) {
+    const open = await signupOpen();
+    return { signup: !open ? "closed" : signupMode() === "invite" ? "invite" : "open", watched: logOn() };
+  }
+  if (openInfo && Date.now() - openInfoAt < 60_000) return openInfo;
+  try {
+    const r = await fetch(new URL("/api/state", FRIENDS_SITE), { signal: AbortSignal.timeout(6000) });
+    if (r.ok) {
+      const s = await r.json();
+      openInfo = { signup: !s.signupOpen ? "closed" : s.invite ? "invite" : "open", watched: !!s.watched };
+      openInfoAt = Date.now();
+    }
+  } catch {}
+  return openInfo || { signup: "open", watched: true }; // can't ask: still tell people about the activity log
+}
+const OPEN_LAUNCHER = ["Lookout", "lookout-launch-url-public"];
+const baseOf = (u) => { try { return new URL(u).origin + "/"; } catch { return ""; } };
+function sendLauncher(req, res, kind = "open") {
   const host = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim();
   if (!/^[a-z0-9.-]+(:\d+)?$/i.test(host)) return res.writeHead(400).end();
-  const origin = `${isHttps(req) ? "https" : "http"}://${host}/`;
-  const [name, key] = PRIVATE ? ["Lookout Private", "lookout-launch-url-private"] : PRIORITY ? ["Lookout Priority", "lookout-launch-url-priority"] : ["Lookout", "lookout-launch-url-public"];
+  const here = `${isHttps(req) ? "https" : "http"}://${host}/`;
+  let origin = here, name, key;
+  if (kind === "own") [name, key] = PRIVATE ? ["Lookout Owner", "lookout-launch-url-private"] : PRIORITY ? ["Lookout Priority", "lookout-launch-url-priority"] : OPEN_LAUNCHER;
+  else if (kind === "priority") { origin = baseOf(prioritySite()); [name, key] = ["Lookout Priority", "lookout-launch-url-priority"]; }
+  else { origin = (ROOMY && baseOf(FRIENDS_SITE)) || here; [name, key] = OPEN_LAUNCHER; }
+  if (!origin) return res.writeHead(404, { "Content-Type": "text/plain" }).end("No launcher here.");
   const body = launcherTemplate.replaceAll("__URL__", origin).replaceAll("__KEY__", key).replaceAll("__NAME__", name);
   res.writeHead(200, {
     "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
@@ -826,6 +862,12 @@ async function handle(req, res) {
   }
   if (!me && url.pathname === "/chat") return res.writeHead(302, { Location: "/" }).end();
   if (!me) return res.writeHead(401, { "Content-Type": "text/plain" }).end("Sign in first.");
+  if (url.pathname === "/download/launcher/own") return sendLauncher(req, res, "own");
+  if (url.pathname === "/download/launcher/priority") {
+    if (ROOMY || !(await hasPriority(me.id))) return res.writeHead(404, { "Content-Type": "text/plain" }).end("Nothing here.");
+    await findPriority();
+    return sendLauncher(req, res, "priority");
+  }
   if (url.pathname === "/chat") {
     if (!chatOn()) return res.writeHead(404, { "Content-Type": "text/plain" }).end("The chat isn't set up on this Lookout.");
     return sendFile(req, res, local("chat.html"), true);

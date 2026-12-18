@@ -21,7 +21,7 @@ const DEFAULTS = {
   clear: 60, blur: 22, corners: 18, size: 100, compact: false, tabSide: "top", tabIcons: true,
   showHome: true, showStar: true, showSplit: true, showDark: true, showZoom: false, showFull: true, showHistory: true, showCloak: true,
   startLayout: "center", showQuick: true, showChat: true, showClock: true, clock24: false, seconds: false, showDate: true, showGreeting: true, name: "", showSearch: true,
-  showTiles: true, tileSize: "m", tileLabels: true, showWeather: true, city: null, unit: "f", showNotes: true, showFeedback: true,
+  showTiles: true, tileSize: "m", tileLabels: true, showWeather: true, city: null, unit: "f", showNotes: true, showFeedback: true, showShare: true,
   startup: "restore", homePage: "", engine: "ddg", customEngine: "", newTabNext: false, linksBehind: false, confirmClose: true, suggest: true,
   zoom: 100, siteZoom: true, dark: false, blockAds: true, blockPopups: true, realPopups: true, transport: "epoxy",
   keepHistory: true, historyDays: 90, saveSites: true, wipeOnSignOut: true, keysOn: true,

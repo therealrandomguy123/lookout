@@ -30,6 +30,7 @@ const SECTIONS = [
     toggle("showZoom", "Zoom buttons"), toggle("showFull", "Full screen button"), toggle("showHistory", "History button"),
     toggle("showCloak", "Blank-tab button", "Opens Lookout inside an about:blank tab to hide the address."),
     { ...toggle("showChat", "Chat button", "Opens the chat with everyone on this Lookout."), show: () => !!Cloud.me?.chat },
+    { ...toggle("showShare", "Share button", "Shows a step-by-step guide for helping a friend get Lookout."), show: () => !!Cloud.me?.share },
   ]],
   ["Start page", [
     choice("startLayout", "Layout", [["center", "Center"], ["left", "Left"]]),
@@ -74,8 +75,8 @@ const SECTIONS = [
     { type: "button", label: "Admin", name: "Open admin panel", run: () => openAdmin(), show: () => !!Cloud.me?.admin, help: "Opens in a Lookout tab. Manage all three of your sites." },
     { type: "note", label: "Data this month", text: () => `${gb(Cloud.me.data.used)} of ${gb(Cloud.me.data.cap)} used. It resets on the 1st of each month.`, show: () => !!Cloud.me?.data },
     { type: "button", label: "Priority access", name: "Switch to Lookout Priority", run: () => switchToPriority(), show: () => !!Cloud.me?.priority, help: "A faster copy for a few people. Sign in there with the same username and password." },
-    { type: "button", label: "Priority launcher", name: "Download it", run: () => downloadLauncher(Cloud.me.priority), show: () => !!Cloud.me?.priority, help: "Opens Lookout Priority in a blank tab." },
-    { type: "button", label: "Launcher", name: "Download launcher", run: () => downloadLauncher(), help: "A file that opens this Lookout in a blank tab, in case the link is blocked." },
+    { type: "button", label: "Priority launcher", name: "Download it", run: () => downloadLauncher("priority"), show: () => !!Cloud.me?.priority, help: "Opens Lookout Priority in a blank tab." },
+    { type: "button", label: "Launcher", name: "Download launcher", run: () => downloadLauncher("own"), help: () => Cloud.me?.site === "private" ? "Your own launcher, Lookout Owner.html. It opens your private Lookout in a blank tab." : Cloud.me?.site === "priority" ? "Lookout Priority.html: opens this priority Lookout in a blank tab." : "A file that opens Lookout in a blank tab, in case the link is blocked." },
     { type: "button", label: "Send feedback", name: "Send feedback", run: () => sendFeedback(), show: () => !!Cloud.me?.feedback, help: "Send a site that doesn't work, an idea, or a problem to the owner." },
     toggle("saveSites", "Save my signed-in sites", "Keeps website sign-ins in your account, locked with your password."),
     button("Save", "Save now", async () => { await Cloud.saveNow(); refreshSettings(); }),
@@ -232,7 +233,7 @@ function drawItem(item) {
     if (item.key === "saveSites") value ? Cloud.checkSites() : Cloud.upload("sites", { cookies: "{}", storage: {} }).then(() => { Cloud.siteHash = ""; }).catch(() => {});
     if (redraw) refreshSettings();
   };
-  const row = (control, tag = "label") => el(tag, { className: "item" }, el("span", { className: "text" }, el("b", { textContent: item.label }), ...(item.help ? [el("small", { textContent: item.help })] : [])), control);
+  const row = (control, tag = "label") => el(tag, { className: "item" }, el("span", { className: "text" }, el("b", { textContent: item.label }), ...(item.help ? [el("small", { textContent: typeof item.help === "function" ? item.help() : item.help })] : [])), control);
   if (item.type === "toggle") {
     const box = el("input", { type: "checkbox", className: "switch", checked: set[item.key] });
     box.onchange = () => change(box.checked);
@@ -338,7 +339,7 @@ function refreshSettings() {
     return b;
   }));
   const groups = query
-    ? SECTIONS.map(([n, items]) => [n, items.filter((i) => i.label && `${i.label} ${i.help || ""}`.toLowerCase().includes(query))]).filter(([, items]) => items.length)
+    ? SECTIONS.map(([n, items]) => [n, items.filter((i) => i.label && `${i.label} ${typeof i.help === "function" ? i.help() : i.help || ""}`.toLowerCase().includes(query))]).filter(([, items]) => items.length)
     : SECTIONS.filter(([n]) => n === section);
   for (const g of groups) g[1] = g[1].filter((i) => !i.show || i.show());
   const at = $("items").scrollTop;

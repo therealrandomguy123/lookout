@@ -282,9 +282,13 @@ async function checkNotice() {
         Cloud.me.site = me.site;
         Cloud.me.watched = !!me.watched;
         Cloud.me.data = me.data || null;
+        Cloud.me.share = me.share || "";
+        Cloud.me.shareSignup = me.shareSignup || "open";
         drawDataNote();
+        drawEdition();
         drawFeedbackBox();
         drawChatButton();
+        drawShareButton();
         drawPriority();
         if (Cloud.me.priority) priorityOffer(); // shows once per site, then lives in the corner and in Settings
       }
@@ -610,7 +614,8 @@ function draw(force) {
     address.value = current.url || "";
     shown = current.url;
   }
-  document.title = current.url ? `${current.title} - Lookout` : "Lookout";
+  const brand = { private: "Lookout Owner", priority: "Lookout Priority" }[Cloud.me?.site] || "Lookout";
+  document.title = current.url ? `${current.title} - ${brand}` : brand;
 }
 function rememberTabs() {
   const list = tabs.filter((t) => t.url).map(({ url, title, pinned }) => ({ url, title, pinned }));

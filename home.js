@@ -2,6 +2,7 @@
 // The start page: clock, greeting, your sites, weather and notes. Also icons and small menus.
 const $ = (id) => document.getElementById(id);
 const ICONS = {
+  share: "M10 12.500V3.500M6.700 6.500L10 3.200l3.300 3.300M6 9.500H4.500v7h11v-7H14",
   plus: "M10 4v12M4 10h12", minus: "M4 10h12", cross: "M5 5l10 10M15 5L5 15", back: "M12 4l-6 6 6 6", forward: "M8 4l6 6-6 6",
   reload: "M15.5 7A6.200 6.200 0 1 0 16.200 11M16 3.500V7.300H12.200", home: "M3.500 9.500L10 4l6.500 5.500M5.500 8.500V16h9V8.500",
   star: "M10 3l2.100 4.500 4.900.6-3.600 3.400.9 4.900L10 14l-4.300 2.400.9-4.900L3 8.100l4.900-.6z", moon: "M16 11.800A6.500 6.500 0 1 1 8.200 4a5.200 5.200 0 0 0 7.800 7.800z",
@@ -302,6 +303,20 @@ async function pickCity() {
 // ---------- feedback box (friends' site only) ----------
 const FB_HINTS = { "Site not working": "Which site, and what happens when you open it?", Idea: "What would you like Lookout to do?", Problem: "What went wrong, and what were you doing?", Other: "Anything you want to tell the owner" };
 let fbKind = "Site not working";
+// ---------- which Lookout this is: Owner, Priority, or plain Lookout ----------
+const EDITION = { private: "Owner", priority: "Priority" };
+function drawEdition() {
+  const name = EDITION[Cloud.me?.site] || "";
+  for (const id of ["edition", "startedition"]) {
+    const b = $(id);
+    if (!b) continue;
+    b.hidden = !name;
+    b.textContent = name;
+    b.className = name ? "edition " + Cloud.me.site : "edition";
+    b.title = name === "Owner" ? "Your own Lookout" : name ? "Lookout Priority" : "";
+  }
+  document.title = name ? `Lookout ${name}` : "Lookout";
+}
 // ---------- priority access (public site) ----------
 function drawPriority() {
   $("prioritydock").hidden = !Cloud.me?.priority;
@@ -316,9 +331,10 @@ function switchToPriority() {
   // Inside the launcher the main address opens Lookout; in a normal tab (only you, on your secret path) keep the path.
   location.href = url + (window.top === window.self ? location.pathname : "/");
 }
-function downloadLauncher(base = location.origin) {
+// "own" is this Lookout's launcher (yours is Lookout Owner); "priority" is the priority one, for people who have it.
+function downloadLauncher(kind = "own") {
   // A hidden frame downloads the file without leaving this page.
-  const f = Object.assign(document.createElement("iframe"), { hidden: true, src: base + "/download/launcher" });
+  const f = Object.assign(document.createElement("iframe"), { hidden: true, src: "/download/launcher/" + kind });
   document.body.append(f);
   setTimeout(() => f.remove(), 60_000);
   toast("Downloading the launcher. Open the file to start Lookout in a blank tab.");
@@ -336,7 +352,7 @@ async function priorityOffer(force = false) {
   const dl = el("button", { type: "button", className: "plain", textContent: "Download its launcher" });
   const later = el("button", { type: "button", className: "plain", textContent: "Later" });
   go.onclick = () => { box.close(); switchToPriority(); };
-  dl.onclick = () => downloadLauncher(url);
+  dl.onclick = () => downloadLauncher("priority");
   later.onclick = () => box.close();
   const steps = el("ol", { className: "steps" },
     el("li", { textContent: "Press Switch now, or download its launcher and open that file." }),
@@ -360,6 +376,71 @@ function drawDataNote() {
     ? "You've used this month's data on this Lookout, so pages won't load until the 1st. Ask the owner if you need more."
     : `You've used ${Math.round((d.used / d.cap) * 100)}% of this month's data on this Lookout.`;
 }
+// ---------- share: a guide for getting a friend set up ----------
+const shareLink = () => String(Cloud.me?.share || "").replace(/\/+$/, "");
+const shareHost = () => shareLink().replace(/^https?:\/\//, "");
+const shareText = () => [
+  "How to get Lookout:",
+  `1. On a computer, go to ${shareLink()} (it looks like a calculator, that's normal)`,
+  "2. Press Ctrl+E",
+  "3. Turn on the Degrees switch at the top",
+  "4. Type 0000",
+  "5. Press Download the launcher, then open Lookout.html from your Downloads",
+  `6. ${signupStep()[0]}${signupStep()[1] === "Pick a username and password. That's it." ? "" : ` (${signupStep()[1]})`}`,
+].join("\n");
+// The last step depends on the open site's sign-up setting.
+const signupStep = () => Cloud.me?.shareSignup === "invite" ? ["Make an account with an invite code", "Sign-ups need an invite code from the owner."]
+  : Cloud.me?.shareSignup === "closed" ? ["Make an account once sign-ups open", "Sign-ups are closed right now. The owner can send an invite link."]
+  : ["Make an account", "Pick a username and password. That's it."];
+async function copyOut(text, done) {
+  try { await navigator.clipboard.writeText(text); return toast(done); } catch {}
+  const t = el("textarea", { value: text, style: "position:fixed;opacity:0" });
+  document.body.append(t); t.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch {}
+  t.remove();
+  toast(ok ? done : "Couldn't copy. Select the text and copy it yourself.");
+}
+function shareGuide() {
+  if (!shareLink()) return;
+  const box = $("ask");
+  const kbd = (t) => el("kbd", { textContent: t });
+  // A step: a bold title (text, plus key pictures that sit beside it) and lines of help under it.
+  const step = (title, ...more) => {
+    const head = el("b", { textContent: title });
+    while (more.length && typeof more[0] !== "string" && more[0].classList?.contains("keys")) head.append(more.shift());
+    return el("li", {}, head, ...more.map((m) => typeof m === "string" ? el("span", { textContent: m }) : m));
+  };
+  const link = el("code", { className: "sharelink", textContent: shareHost() });
+  const copyLink = el("button", { type: "button", className: "plain", textContent: "Copy link" });
+  copyLink.onclick = () => copyOut(shareLink(), "Link copied");
+  const copySteps = el("button", { type: "button", className: "plain", textContent: "Copy all the steps" });
+  copySteps.onclick = () => copyOut(shareText(), "Steps copied. Paste them in a message.");
+  const done = el("button", { type: "button", className: "main", textContent: "Done" });
+  done.onclick = () => box.close();
+  const zeros = el("span", { className: "keys" }, kbd("0"), kbd("0"), kbd("0"), kbd("0"));
+  const toggle = el("span", { className: "minitoggle" }, el("i"), "Degrees");
+  const steps = el("ol", { className: "sharesteps" },
+    step("Go to this address on a computer", el("span", { className: "linkrow" }, link, copyLink), "It looks like a plain calculator. That's on purpose."),
+    step("Press ", el("span", { className: "keys" }, kbd("Ctrl"), "+", kbd("E")), "A bigger calculator opens."),
+    step("Turn on the Degrees switch", toggle, "It's at the top left of the bigger calculator."),
+    step("Type ", zeros, "The download page shows up."),
+    step("Press Download the launcher", "Then open Lookout.html from the Downloads folder. On a Chromebook, it's in the Files app."),
+    step(signupStep()[0], signupStep()[1]));
+  box.replaceChildren(el("div", { className: "prihead", innerHTML: icon("share") }), el("h2", { textContent: "Help a friend get Lookout" }),
+    el("p", { className: "hint", textContent: "Show them these steps, or copy them and send them in a message." }),
+    steps, el("div", { className: "row" }, copySteps, done));
+  box.onclose = null;
+  box.classList.add("share");
+  box.addEventListener("close", () => box.classList.remove("share"), { once: true });
+  box.showModal();
+  done.focus({ preventScroll: true });
+  box.scrollTop = 0;
+}
+$("sharepill").innerHTML = icon("share") + "<span>Share</span>";
+$("sharepill").onclick = () => shareGuide();
+function drawShareButton() { $("sharedock").hidden = !(shareLink() && set.showShare); }
+
 function drawChatButton() {
   const on = !!(Cloud.me?.chat && set.showChat);
   $("chatbtn").hidden = !on;
@@ -410,14 +491,16 @@ function drawHome() {
   $("startgo").hidden = !set.showSearch;
   $("notesdock").hidden = !set.showNotes;
   if (!set.showNotes) $("notes").hidden = true;
-  $("cards").hidden = !set.showNotes && !set.showWeather && !(Cloud.me?.chat && set.showChat);
+  $("cards").hidden = !set.showNotes && !set.showWeather && !(Cloud.me?.chat && set.showChat) && !(shareLink() && set.showShare);
   drawQuick();
   if (document.activeElement !== $("notepad")) $("notepad").value = profile.notes;
   drawClock();
   drawTiles();
   drawFeedbackBox();
   drawChatButton();
+  drawShareButton();
   drawPriority();
+  drawEdition();
   drawDataNote();
   loadWeather();
 }

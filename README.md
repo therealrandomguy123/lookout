@@ -115,6 +115,12 @@ You join from your private site as the owner. Your private site passes you throu
 
 Each site's main address is its download page, and `/get` shows the same page. Lookout itself only opens from the launcher or a blank tab: visiting the address normally always shows the calculator.
 
+**Share button:** the start page has a Share button with a step-by-step guide for getting a friend set up: the download address with a Copy link button, then Ctrl+E, the Degrees switch, 0000, downloading the launcher and making an account. Copy all the steps puts the whole guide in a message. The address is your priority site's, because its name looks like a plain calculator site. If you don't have a priority site, it's the friends' site. Turn it off in Settings → Start page.
+
+**Every download is the normal launcher.** The download page on all three sites gives `Lookout.html`, which opens the friends' site. Your own launcher (`Lookout Owner.html`) is only in Settings → Account on your private site. The priority launcher only shows up inside Lookout for people you've given priority.
+
+**Which Lookout am I on?** Your private site shows a gold **Owner** badge in the address bar and on the start page, the priority site shows a purple **Priority** badge, and the friends' site just says Lookout.
+
 **Your own way in:** in Render, add an environment variable named `APP_PATH` with a secret path of your choice, like `/something-only-you-know`. Then `your-address/that-path` opens Lookout directly. It's kept in Render, not in the code, so nobody reading this repo can find it. Without `APP_PATH` there's no direct way in. It has a big Download the launcher button and three steps. The file it gives them already has the right address inside, so it opens your Lookout in a blank tab. Every site has its own `/get` page and launcher (Settings → Account → Download launcher).
 
 The page is hidden behind a calculator. Anyone who opens `/get` sees a working calculator with "Calculator" on the tab. To get to the downloads:

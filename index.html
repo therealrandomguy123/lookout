@@ -20,6 +20,7 @@
 </div>
 
 <header id="bar">
+  <span id="edition" class="edition" hidden></span>
   <button class="icon" data-do="back" data-icon="back" aria-label="Back"></button>
   <button class="icon" data-do="forward" data-icon="forward" aria-label="Forward"></button>
   <button class="icon" data-do="reload" data-icon="reload" aria-label="Reload"></button>
@@ -44,6 +45,7 @@
 <main id="stage">
   <section id="start" hidden>
     <div id="hero">
+      <p id="startedition" class="edition" hidden></p>
       <p id="when"><span id="clock"></span><span id="today"></span></p>
       <h1 id="hello"></h1>
       <form id="startgo" role="search">
@@ -60,6 +62,7 @@
       <div class="dock" id="weatherdock"><section id="weather" class="glass solid card pop" hidden></section><button type="button" id="weatherpill" class="pill" aria-expanded="false" aria-controls="weather"></button></div>
       <div class="dock" id="prioritydock" hidden><button type="button" id="prioritypill" class="pill hot"></button></div>
       <div class="dock" id="chatdock" hidden><button type="button" id="chatpill" class="pill"></button></div>
+      <div class="dock" id="sharedock" hidden><button type="button" id="sharepill" class="pill"></button></div>
       <div class="dock" id="notesdock"><section id="notes" class="glass solid card pop" hidden><label for="notepad">Notes</label><textarea id="notepad" placeholder="Anything you want to keep" maxlength="20000"></textarea></section><button type="button" id="notespill" class="pill" aria-expanded="false" aria-controls="notes"></button></div>
     </aside>
     <div class="dock" id="fbdock" hidden>

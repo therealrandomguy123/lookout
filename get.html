@@ -237,14 +237,12 @@ body:not(.calcmode) #calc { display: none; }
   try { if (sessionStorage.getItem("lookout-get") === "1") { sessionStorage.removeItem("lookout-get"); reveal(); } } catch {}
 
   // ---------- the download page ----------
-  function loadState() { fetch("/api/state").then((r) => r.json()).then((s) => {
+  // Every download page gives the normal launcher, so it shows the open site's sign-up rules.
+  function loadState() { fetch("/api/download").then((r) => r.json()).then((s) => {
     document.getElementById("watched").hidden = !s.watched;
-    if (s.priority) {
-      document.getElementById("name").textContent = "Lookout Priority";
-      document.getElementById("file").textContent = "A small file called Lookout Priority.html. No install needed.";
-      document.getElementById("step3").textContent = "Sign in";
-      document.getElementById("step3text").textContent = "Use the same username and password as the public Lookout.";
-    } else if (!s.signupOpen) {
+    if (s.signup === "invite") {
+      document.getElementById("step3text").textContent = "Pick a username and password. You'll need an invite code from the owner.";
+    } else if (s.signup === "closed") {
       document.getElementById("step3").textContent = "Sign in";
       document.getElementById("step3text").textContent = "Sign-ups are closed right now, so use an account you already have.";
     }
