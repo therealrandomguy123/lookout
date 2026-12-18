@@ -113,7 +113,7 @@ You join from your private site as the owner. Your private site passes you throu
 
 ## The download page
 
-Send people to your friends' site link with `/get` on the end, like `https://lookoutpublic.onrender.com/get`. It has a big Download the launcher button and three steps. The file it gives them already has the right address inside, so it opens your Lookout in a blank tab. Every site has its own `/get` page and launcher (Settings → Account → Download launcher).
+Each site's main address is now its download page, like `https://lookoutpublic.onrender.com`, and `/get` shows the same page. Lookout itself lives at `/app`, like `https://lookoutpublic.onrender.com/app`. Launchers and blank tabs still open straight into Lookout, including launchers downloaded before this change. It has a big Download the launcher button and three steps. The file it gives them already has the right address inside, so it opens your Lookout in a blank tab. Every site has its own `/get` page and launcher (Settings → Account → Download launcher).
 
 The page is hidden behind a calculator. Anyone who opens `/get` sees a working calculator with "Calculator" on the tab. To get to the downloads:
 

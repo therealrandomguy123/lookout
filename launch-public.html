@@ -45,7 +45,7 @@
     try { saved = localStorage.getItem(KEY) || ""; } catch (e) {}
     var url = base(saved) || base(DEFAULT_URL);
     $("url").value = url;
-    $("direct").href = url;
+    $("direct").href = url + "app";
     var frame = $("frame");
     var ok = false;
     frame.onload = function () { ok = true; $("fallback").classList.remove("show"); };
@@ -60,7 +60,7 @@
     if (!url) { $("why").textContent = "Type a full web address, like https://lookoutpublic.onrender.com/"; return; }
     try { localStorage.setItem(KEY, url); } catch (e) {}
     $("fallback").classList.remove("show");
-    $("direct").href = url;
+    $("direct").href = url + "app";
     $("frame").src = url + "go";
   });
   load();

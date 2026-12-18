@@ -198,6 +198,7 @@ const types = {
 const local = (file) => path.join(here, file);
 const engine = (pkg, file) => path.join(pkgDir(`@mercuryworkshop/${pkg}`), "dist", file);
 const font = (name) => path.join(pkgDir(`@fontsource-variable/${name}`), "files", `${name}-latin-wght-normal.woff2`);
+const inFrame = (req) => ["iframe", "frame", "embed", "object"].includes(String(req.headers["sec-fetch-dest"] || ""));
 const publicFiles = {
   "/style.css": local("style.css"), "/icon.svg": local("icon.svg"), "/sky.js": local("sky.js"),
   "/vault.js": local("vault.js"), "/login.js": local("login.js"),
@@ -265,7 +266,7 @@ async function sendFile(req, res, file, isPrivate = false) {
     "Content-Type": types[a.ext] || "application/octet-stream",
     "Cache-Control": versioned ? `${isPrivate ? "private" : "public"}, max-age=31536000, immutable` : "no-cache",
     ETag: etag,
-    Vary: "Accept-Encoding",
+    Vary: res.getHeader("Vary") ? `Accept-Encoding, ${res.getHeader("Vary")}` : "Accept-Encoding",
   };
   if (encoded) headers["Content-Encoding"] = kind;
   if (req.headers["if-none-match"] === etag) return res.writeHead(304, headers).end();
@@ -799,18 +800,24 @@ async function handle(req, res) {
   if (req.method !== "GET" && req.method !== "HEAD") return res.writeHead(405).end();
   if (publicFiles[url.pathname]) return sendFile(req, res, publicFiles[url.pathname]);
   if (url.pathname === "/download/launcher") return sendLauncher(req, res);
+  // The main address is the download page (behind its calculator); Lookout itself is at /app.
+  // A launcher or blank tab loads the main address inside a frame, so frames still get Lookout,
+  // and so do old invite links.
+  const isApp = url.pathname === "/app" || (url.pathname === "/" && (inFrame(req) || url.searchParams.has("invite")));
+  if (url.pathname === "/") res.setHeader("Vary", "Sec-Fetch-Dest");
+  if (url.pathname === "/" && !isApp) return sendFile(req, res, local("get.html"));
   if (store.configured) await ready().catch(() => {});
   if (maintenanceText()) {
-    if (url.pathname === "/") return sendFile(req, res, local("login.html"));
+    if (isApp) return sendFile(req, res, local("login.html"));
     return res.writeHead(503, { "Content-Type": "text/plain" }).end(maintenanceText());
   }
   const me = await whoIs(req).catch(() => null);
-  if (url.pathname === "/") return sendFile(req, res, local(me ? "index.html" : "login.html"));
+  if (isApp) return sendFile(req, res, local(me ? "index.html" : "login.html"));
   if (url.pathname === "/admin" || url.pathname === "/admin.js") {
     if (!PRIVATE || !me || !isOwner(me.username)) return res.writeHead(404, { "Content-Type": "text/plain" }).end("Nothing here.");
     return sendFile(req, res, local(url.pathname === "/admin" ? "admin.html" : "admin.js"), true);
   }
-  if (!me && url.pathname === "/chat") return res.writeHead(302, { Location: "/" }).end();
+  if (!me && url.pathname === "/chat") return res.writeHead(302, { Location: "/app" }).end();
   if (!me) return res.writeHead(401, { "Content-Type": "text/plain" }).end("Sign in first.");
   if (url.pathname === "/chat") {
     if (!chatOn()) return res.writeHead(404, { "Content-Type": "text/plain" }).end("The chat isn't set up on this Lookout.");

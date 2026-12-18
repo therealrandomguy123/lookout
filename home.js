@@ -313,7 +313,7 @@ function switchToPriority() {
   const url = Cloud.me?.priority;
   if (!url) return;
   Cloud.leaving = true; // no "are you sure you want to leave" check
-  location.href = url + "/";
+  location.href = url + "/app";
 }
 function downloadLauncher(base = location.origin) {
   // A hidden frame downloads the file without leaving this page.

@@ -108,7 +108,7 @@ const SECTIONS = [
     button("Delete", "Delete account", () => ask({
       title: "Delete your account?", text: "This erases your settings, history and saved sign-ins for good. It cannot be undone.", yes: "Delete account", danger: true,
       fields: [{ label: "Password", type: "password", autocomplete: "current-password" }],
-      run: async ([password]) => { stopSaving(); try { await Vault.deleteAccount(Cloud.me.username, password); } catch (e) { location.reload(); throw e; } location.replace("/"); },
+      run: async ([password]) => { stopSaving(); try { await Vault.deleteAccount(Cloud.me.username, password); } catch (e) { location.reload(); throw e; } location.replace("/app"); },
     }), "", true),
   ]],
 ];
@@ -154,7 +154,7 @@ async function signOut(route) {
     await controller?.persistCookies();
     await Vault.wipeDevice();
   } else await Vault.set("key", null);
-  location.replace("/");
+  location.replace("/app");
 }
 async function clearSites() {
   if (!(await ask({ title: "Clear site data?", text: "This signs you out of every website you opened here, on all your devices, and reloads Lookout.", yes: "Clear site data", danger: true }))) return;

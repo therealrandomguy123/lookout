@@ -99,13 +99,13 @@ body:not(.calcmode) #calc { display: none; }
 </div>
 <div id="real">
 <canvas id="sky" aria-hidden="true"></canvas>
-<header><img class="mark" src="/icon.svg?v=__V__" alt=""><b id="name">Lookout</b><nav><a href="/">Sign in</a></nav></header>
+<header><img class="mark" src="/icon.svg?v=__V__" alt=""><b id="name">Lookout</b><nav><a href="/app">Sign in</a></nav></header>
 <main>
   <h1 id="title">A browser that lives in a tab.</h1>
   <p class="lead" id="lead">Download the launcher, make a free account, and Lookout opens in a blank tab whenever you want it. Your settings and sites follow your account.</p>
   <div class="ctas">
     <a class="big" id="download" href="/download/launcher" download><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/></svg>Download the launcher</a>
-    <a class="quiet" href="/">Open Lookout in this tab</a>
+    <a class="quiet" href="/app">Open Lookout in this tab</a>
   </div>
   <p class="file" id="file">A small file called Lookout.html. No install needed.</p>
   <ol class="steps">
@@ -117,13 +117,15 @@ body:not(.calcmode) #calc { display: none; }
     <p><b>On a Chromebook?</b> Open the Files app, go to Downloads, and click <code>Lookout.html</code>.</p>
     <p><b>Lookout slow to start?</b> If nobody's used it for a while, the first visit can take up to a minute while it wakes up.</p>
     <p id="watched" hidden><b>Good to know:</b> the owner can see the names of the websites each account visits (like youtube.com), not the pages or what you type. They're kept for 7 days.</p>
-    <p><b>Launcher won't open?</b> You can always go straight to <a id="addr" href="/"></a></p>
+    <p><b>Launcher won't open?</b> You can always go straight to <a id="addr" href="/app"></a></p>
   </div>
 </main>
 </div>
 <script src="/sky.js?v=__V__"></script>
 <script>
   "use strict";
+  // Inside a launcher or blank tab, the main address should be Lookout, not this page.
+  if (location.pathname === "/" && window.top !== window.self) location.replace("/app" + location.search);
   // ---------- the calculator in front ----------
   // Ctrl+E switches to the scientific calculator. Turn on Degrees, then type the code.
   const CODE = "0000";
@@ -239,7 +241,7 @@ body:not(.calcmode) #calc { display: none; }
 
   // ---------- the download page ----------
   const addr = document.getElementById("addr");
-  addr.textContent = location.host;
+  addr.textContent = location.host + "/app";
   function loadState() { fetch("/api/state").then((r) => r.json()).then((s) => {
     document.getElementById("watched").hidden = !s.watched;
     if (s.priority) {

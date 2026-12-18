@@ -55,7 +55,7 @@ $("go").onsubmit=function(e){
   var head='<title>'+look.title.replace(/</g,"&lt;")+'</title>'+(look.icon?'<link rel="icon" href="'+look.icon+'">':"");
   win.document.open();
   var guard='<scr'+'ipt>addEventListener("beforeunload",function(e){var k=false;try{k=document.querySelector("iframe").contentWindow.lookoutConfirmClose();}catch(x){k=true;}if(k){e.preventDefault();e.returnValue="Leave?";}})<\/scr'+'ipt>';
-  win.document.write('<!doctype html><html><head><meta charset="utf-8">'+head+'<style>html,body,iframe{margin:0;height:100%;width:100%;border:0;display:block}</style></head><body><iframe src="'+location.origin+'/" allow="fullscreen; clipboard-read; clipboard-write"></iframe>'+guard+'</body></html>');
+  win.document.write('<!doctype html><html><head><meta charset="utf-8">'+head+'<style>html,body,iframe{margin:0;height:100%;width:100%;border:0;display:block}</style></head><body><iframe src="'+location.origin+'/app" allow="fullscreen; clipboard-read; clipboard-write"></iframe>'+guard+'</body></html>');
   win.document.close();
   try{
     localStorage.setItem("lookout-look",pick);
