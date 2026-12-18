@@ -147,7 +147,14 @@ export const tunnelOptions = wisp.options;
 // ---------- sign-in cookie ----------
 const sign = (text) => crypto.createHmac("sha256", store.secret).update(text).digest("base64url");
 const same = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
-const isHttps = (req) => (req.headers["x-forwarded-proto"] || "").split(",")[0].trim() === "https";
+// Hosts put https in a header; without one, any address but this computer is assumed to be https.
+const isHttps = (req) => {
+  const proto = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim();
+  if (proto) return proto === "https";
+  return !/^(localhost|127\.|\[::1\]|0\.0\.0\.0)/i.test(String(req.headers["x-forwarded-host"] || req.headers.host || ""));
+};
+// When a site has moved to a new host, MOVED_TO sends every visit there, so old links and launchers keep working.
+const MOVED_TO = (() => { try { return process.env.MOVED_TO ? new URL(process.env.MOVED_TO).origin : ""; } catch { return ""; } })();
 const cookie = (req, value, maxAge) =>
   `session=${value}; Path=/; HttpOnly; Max-Age=${maxAge}; ${isHttps(req) ? "SameSite=None; Secure" : "SameSite=Lax"}`;
 function startSession(req, res, user) {
@@ -904,6 +911,7 @@ function sendLauncher(req, res, kind = "open") {
 
 async function handle(req, res) {
   const url = new URL(req.url, "http://x");
+  if (MOVED_TO) return res.writeHead(307, { Location: MOVED_TO + url.pathname + url.search, "Cache-Control": "no-store" }).end();
   res.setHeader("X-Robots-Tag", "noindex, nofollow");
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "same-origin");
@@ -969,6 +977,7 @@ export const server = http.createServer((req, res) => {
 // The traffic tunnel. Only a signed-in visitor on this same site may open it.
 server.on("upgrade", async (req, socket, head) => {
   socket.on("error", () => {});
+  if (MOVED_TO) return socket.end("HTTP/1.1 410 Gone\r\nConnection: close\r\n\r\n");
   if (req.url === "/chat/ws") return chatUpgrade(req, socket, head).catch(() => socket.destroy());
   const me = req.url === "/wisp/" && sameSite(req) ? await whoIs(req).catch(() => null) : null;
   if (!me || maintenanceText()) return socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
@@ -1036,6 +1045,7 @@ async function chatUpgrade(req, socket, head) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
   server.listen(PORT, "0.0.0.0", () => {
+    if (MOVED_TO) return console.log(`Running on port ${PORT}, sending everyone to ${MOVED_TO}`);
     console.log(`Running on port ${PORT} as ${PRIVATE ? `a private copy for ${OWNER}` : PRIORITY ? "the priority copy" : "an open copy"}`);
     if (!store.configured) console.log("No database yet. Add an environment variable named DATABASE_URL.");
     else if (PRIORITY) ready().catch(() => {}); // saves this site's link for the others right away

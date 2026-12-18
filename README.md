@@ -170,3 +170,16 @@ Install Node.js 22. Run `npm install`, set `DATABASE_URL`, run `npm start`, then
 ## Licence
 
 AGPL-3.0, because the browser engine ([Scramjet](https://github.com/MercuryWorkshop/scramjet) and libcurl-transport, by Mercury Workshop) uses it. If other people use your copy, they must be able to get its source code. A public GitHub repository covers that. Weather data by [Open-Meteo](https://open-meteo.com/) (CC BY 4.0).
+
+
+## Hosting on Northflank
+
+Lookout has a `Dockerfile`, so Northflank (or any host that runs Docker) can build it.
+
+1. In Northflank, make a project in a US region, then **Create new → Service → Combined service**.
+2. Pick your GitHub repo and the `main` branch. Build type: **Dockerfile** (`/Dockerfile`).
+3. Resources: the smallest free size is enough for a few people; Lookout uses about 130–180 MB.
+4. Networking: port **8080**, HTTP, public. It's picked up from the Dockerfile.
+5. Environment: the same settings as on Render (`DATABASE_URL`, `ADMIN_KEY`, and so on). Keep the same `DATABASE_URL` and everyone keeps their account.
+
+**Moving a site without breaking old links:** on the old Render site, add `MOVED_TO` with the new address. Every visit, old launchers included, gets sent to the new site.
