@@ -397,6 +397,21 @@ function drawActivityLog(o) {
     el("div", { className: "row" }, b));
 }
 
+function drawKeepAwake(o) {
+  const k = o.settings.keepAwake, on = k.on;
+  const b = el("button", { type: "button", className: on ? "plain" : "main", textContent: on ? "Turn off" : "Turn on" });
+  b.onclick = () => act(() => call("settings", { keepAwake: !on }), on ? "Keep awake off" : "Keep awake on");
+  const list = k.sites.length ? el("ul", { className: "awake" }, ...k.sites.map((s) => el("li", {},
+    el("span", { className: "dot " + (s.at ? (s.ok ? "good" : "bad") : "") }),
+    el("b", { textContent: s.url.replace(/^https?:\/\//, "").replace(/\/$/, "") }),
+    el("span", { textContent: s.at ? `${s.ok ? "answered" : "didn't answer"} ${ago(s.at)}` : "not checked yet" }))))
+    : el("p", { className: "hint", textContent: "This site doesn't know any addresses yet, so there's nothing to keep awake." });
+  return section("Keep awake", on
+    ? `On. Every ${k.every} minutes this site visits the addresses below, so Render never sees them sit idle for 15 minutes and never puts them to sleep.`
+    : "Off. Render puts a free site to sleep after 15 minutes without visitors, and the next person waits about a minute for it to wake up.",
+    list, el("div", { className: "row" }, b));
+}
+
 // ---------- chat ----------
 function drawChat(c) {
   if (!c) return section("Chat", "Couldn't load the chat right now. Press Refresh.");
@@ -623,6 +638,7 @@ async function load() {
     parts.push(drawUsers(o, users));
     if (o.site === "friends") parts.push(drawSignups(o));
     if (o.site !== "private") parts.push(drawActivityLog(o));
+    if (o.settings.keepAwake) parts.push(drawKeepAwake(o));
     if (o.site === "friends") parts.push(drawChat(chatData));
     parts.push(drawTools(o));
     if (o.site === "friends") parts.push(drawLimits(o));

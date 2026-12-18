@@ -569,6 +569,29 @@ if (!ROOMY) setInterval(async () => {
 
 // ---------- activity log: which site names each person visits ----------
 const logOn = () => !PRIVATE && admin.activityLog !== false;
+
+// ---------- keep awake ----------
+// Render puts a free site to sleep after 15 minutes without visitors. Every 10 minutes each site
+// visits its own address and the other Lookout sites it already knows (never the private one's),
+// so none of them sit idle long enough to fall asleep. A switch in the admin panel turns it off.
+const AWAKE_EVERY_MIN = Math.max(0.05, Number(process.env.KEEP_AWAKE_MINUTES) || 10);
+const awakeOn = () => !MOVED_TO && admin.keepAwake !== false;
+const awakeLast = new Map(); // address -> { ok, at }
+function awakeTargets() {
+  const list = [process.env.RENDER_EXTERNAL_URL, process.env.PUBLIC_URL, FRIENDS_SITE, prioritySite(), ...String(process.env.KEEP_AWAKE || "").split(",")];
+  return [...new Set(list.map((u) => baseOf(String(u || "").trim())).filter(Boolean))];
+}
+async function keepAwake() {
+  if (store.configured) await ready().catch(() => {}); // load the owner's on/off choice first
+  if (!awakeOn()) return;
+  await Promise.all(awakeTargets().map(async (u) => {
+    let ok = false;
+    try { ok = (await fetch(new URL("/api/ping", u), { headers: { "User-Agent": "Lookout keep-awake" }, signal: AbortSignal.timeout(90_000) })).ok; } catch {}
+    awakeLast.set(u, { ok, at: Date.now() });
+  }));
+}
+setInterval(keepAwake, AWAKE_EVERY_MIN * 60_000 * (0.9 + Math.random() * 0.1)).unref();
+setTimeout(keepAwake, 20_000).unref();
 const TWO_PART = new Set("co.uk org.uk ac.uk gov.uk me.uk com.au net.au org.au edu.au co.nz co.jp ne.jp co.kr com.br com.mx com.ar co.in co.za com.tr com.cn com.hk com.sg com.tw co.il".split(" "));
 function siteOf(host) {
   host = String(host).toLowerCase().replace(/\.$/, "");
@@ -609,6 +632,7 @@ function adminSettings() {
     blocked: admin.blocked || [], announcement: admin.announcement || null,
     maintenance: admin.maintenance || { on: false, text: "" }, invites: admin.invites || [],
     dataCapGB: admin.dataCapGB || null, dataCaps: admin.dataCaps || {}, activityLog: logOn(),
+    keepAwake: { on: awakeOn(), every: AWAKE_EVERY_MIN, sites: awakeTargets().map((u) => ({ url: u, ...(awakeLast.get(u) || {}) })) },
     schedule: admin.schedule || [], defaults: admin.defaults || {},
     links: { friends: FRIENDS_SITE || null, priority: prioritySite() || null },
   };
@@ -737,6 +761,7 @@ async function adminApi(req, res, url, send) {
     }
     if ("dataCapGB" in b) admin.dataCapGB = Number(b.dataCapGB) > 0 && Number(b.dataCapGB) <= 1000 ? Math.round(Number(b.dataCapGB) * 10) / 10 : null;
     if ("activityLog" in b && !PRIVATE) admin.activityLog = !!b.activityLog;
+    if ("keepAwake" in b) { admin.keepAwake = !!b.keepAwake; if (admin.keepAwake) setTimeout(keepAwake, 1000); }
     if (b.defaults && typeof b.defaults === "object") {
       const d = b.defaults, pick = {};
       if (typeof d.theme === "string" && /^[a-z]{2,20}$/.test(d.theme)) pick.theme = d.theme;

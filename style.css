@@ -577,3 +577,9 @@ body.apptab:not(.showaddr) #appchip { display: inline-flex; }
 body.apptab:not(.showaddr) #address { visibility: hidden; }
 .tab .appmark svg { width: 1rem; height: 1rem; display: block; }
 #ytpill svg { width: 1.15rem; height: 1.15rem; }
+.awake { list-style: none; margin: .4rem 0 .8rem; padding: 0; display: grid; gap: .35rem; }
+.awake li { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+.awake li span:last-child { color: var(--soft); font-size: .88rem; }
+.awake .dot { width: .6rem; height: .6rem; border-radius: 50%; background: rgb(255 255 255 / .25); flex: none; }
+.awake .dot.good { background: #4ade80; }
+.awake .dot.bad { background: #f87171; }

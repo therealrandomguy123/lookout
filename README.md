@@ -183,3 +183,13 @@ Lookout has a `Dockerfile`, so Northflank (or any host that runs Docker) can bui
 5. Environment: the same settings as on Render (`DATABASE_URL`, `ADMIN_KEY`, and so on). Keep the same `DATABASE_URL` and everyone keeps their account.
 
 **Moving a site without breaking old links:** on the old Render site, add `MOVED_TO` with the new address. Every visit, old launchers included, gets sent to the new site.
+
+## Keep awake
+
+Render puts a free site to sleep after 15 minutes without visitors, and the next visitor waits about a minute. Lookout stops that: every 10 minutes each site visits its own address and the other Lookout sites it already knows, so none of them ever sit idle for 15 minutes.
+
+- The private site visits itself, the friends' site and the priority site. The other two never learn the private site's address.
+- The friends' and priority sites visit themselves and each other.
+- Each site has a **Keep awake** switch in the admin panel, with when each address last answered.
+- Running all month uses about 744 of a Render account's 750 free hours, so keep one site per Render account.
+- On other hosts, set `PUBLIC_URL` to the site's own address so it can visit itself. `KEEP_AWAKE` can list more addresses, separated by commas.
