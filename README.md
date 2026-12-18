@@ -119,6 +119,8 @@ Each site's main address is its download page, and `/get` shows the same page. L
 
 **Every download is the normal launcher.** The download page on all three sites gives `Lookout.html`, which opens the friends' site. Your own launcher (`Lookout Owner.html`) is only in Settings → Account on your private site. The priority launcher only shows up inside Lookout for people you've given priority.
 
+**YouTube app:** YouTube opens like an app. The start page has a YouTube button, Alt+Y opens it too, and so does typing `lookout://youtube`. A YouTube tab shows a YouTube icon and the word YouTube where the address would be; click it to see the real address. The button can be turned off in Settings → Start page.
+
 **Which Lookout am I on?** Your private site shows a gold **Owner** badge in the address bar and on the start page, the priority site shows a purple **Priority** badge, and the friends' site just says Lookout.
 
 **Your own way in:** in Render, add an environment variable named `APP_PATH` with a secret path of your choice, like `/something-only-you-know`. Then `your-address/that-path` opens Lookout directly. It's kept in Render, not in the code, so nobody reading this repo can find it. Without `APP_PATH` there's no direct way in. It has a big Download the launcher button and three steps. The file it gives them already has the right address inside, so it opens your Lookout in a blank tab. Every site has its own `/get` page and launcher (Settings → Account → Download launcher).

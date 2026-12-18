@@ -382,6 +382,20 @@ function makeFrame(tab) {
     };
   });
 }
+// ---------- apps: YouTube opens like an app instead of a website ----------
+const APPS = { youtube: { name: "YouTube", url: "https://www.youtube.com/", hosts: /(^|\.)(youtube\.com|youtu\.be)$/i } };
+// Which app a tab is showing, from its address: any YouTube page shows as the YouTube app.
+const appOf = (tab) => (tab?.url && !INTERNAL[tab.url] ? Object.keys(APPS).find((k) => APPS[k].hosts.test(hostOf(tab.url))) : null) || null;
+// Opens YouTube in its app tab, reusing it if it's already open.
+function openYouTube() {
+  const open = tabs.find((t) => appOf(t) === "youtube");
+  if (open) return select(open);
+  if (current && !current.url) return visit(APPS.youtube.url, current);
+  if (!controller) return toast(failed || "Still starting. Try again in a moment.");
+  newTab(APPS.youtube.url);
+}
+$("appchip").onclick = () => { document.body.classList.add("showaddr"); $("address").focus(); $("address").select(); };
+$("address").addEventListener("blur", () => document.body.classList.remove("showaddr"));
 // Lookout's own pages, like the chat, open in a tab without going through the engine.
 const INTERNAL = { "lookout://chat": { path: "/chat", title: "Chat", icon: "chat" }, "lookout://admin": { path: "/admin", title: "Admin", icon: "shield" } };
 function makeInternal(tab, url) {
@@ -444,6 +458,7 @@ function load(tab, url, step) {
   draw(tab === current);
 }
 function visit(text, tab = current) {
+  if (String(text).trim().toLowerCase() === "lookout://youtube") return openYouTube();
   if (INTERNAL[String(text).trim().toLowerCase()]) return load(tab, String(text).trim().toLowerCase());
   const url = toUrl(text);
   if (!url) return;
@@ -575,11 +590,14 @@ function draw(force) {
     tab.el.classList.toggle("pinned", tab.pinned);
     tab.pick.setAttribute("aria-selected", on);
     if (tab.name.textContent !== tab.title) tab.name.textContent = tab.pick.title = tab.title;
-    const face = tab.loading ? "busy" : INTERNAL[tab.url] ? "internal:" + tab.url : !tab.url || !(set.tabIcons || tab.pinned) ? "" : hostOf(tab.url) + !!profile.icons[hostOf(tab.url)];
+    const app = appOf(tab);
+    tab.el.classList.toggle("app", !!app);
+    const face = tab.loading ? "busy" : INTERNAL[tab.url] ? "internal:" + tab.url : app ? "app:" + app : !tab.url || !(set.tabIcons || tab.pinned) ? "" : hostOf(tab.url) + !!profile.icons[hostOf(tab.url)];
     if (tab.face !== face) {
       tab.face = face;
-      tab.mark.className = face === "busy" ? "spinner" : face.startsWith("internal") ? "inner" : "";
+      tab.mark.className = face === "busy" ? "spinner" : face.startsWith("internal") ? "inner" : face.startsWith("app:") ? "appmark" : "";
       if (face.startsWith("internal")) tab.mark.innerHTML = icon(INTERNAL[tab.url].icon);
+      else if (face === "app:youtube") tab.mark.innerHTML = YT_MARK;
       else tab.mark.replaceChildren(...(face && face !== "busy" ? [iconEl(tab.url)] : []));
     }
     const pane = panes.find((p) => p[0] === tab);
@@ -609,6 +627,10 @@ function draw(force) {
   button("split").classList.toggle("lit", !!split);
   $("zoomnow").textContent = zoomOf(current) + "%";
   $("progress").hidden = !current.loading;
+  // An app tab shows the app's name where the address would be.
+  const app = appOf(current);
+  document.body.classList.toggle("apptab", !!app);
+  if (app) $("appchip").innerHTML = YT_MARK + `<span>${APPS[app].name}</span>`;
   const address = $("address");
   if (force || (shown !== current.url && document.activeElement !== address)) {
     address.value = current.url || "";
@@ -695,7 +717,7 @@ const actions = {
     draw();
     toast(had ? "Removed from your start page" : "Added to your start page");
   },
-  history: () => openHistory(), settings: () => openSettings(), cloak: () => openCloak(), help: () => openShortcuts(), chat: () => (Cloud.me?.chat ? openChat() : toast("The chat isn't set up on this Lookout.")),
+  history: () => openHistory(), settings: () => openSettings(), cloak: () => openCloak(), help: () => openShortcuts(), chat: () => (Cloud.me?.chat ? openChat() : toast("The chat isn't set up on this Lookout.")), youtube: () => openYouTube(),
   full: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()),
 };
 for (const b of document.querySelectorAll("[data-icon]")) b.innerHTML = icon(b.dataset.icon);

@@ -441,6 +441,11 @@ $("sharepill").innerHTML = icon("share") + "<span>Share</span>";
 $("sharepill").onclick = () => shareGuide();
 function drawShareButton() { $("sharedock").hidden = !(shareLink() && set.showShare); }
 
+// ---------- the YouTube app button ----------
+const YT_MARK = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1.5" y="4.5" width="21" height="15" rx="4.5" fill="#ff1f1f"/><path d="M10 8.6v6.8l5.8-3.4z" fill="#fff"/></svg>';
+$("ytpill").innerHTML = YT_MARK + "<span>YouTube</span>";
+$("ytpill").onclick = () => openYouTube();
+function drawYouTubeButton() { $("ytdock").hidden = !set.showYouTube; }
 function drawChatButton() {
   const on = !!(Cloud.me?.chat && set.showChat);
   $("chatbtn").hidden = !on;
@@ -491,7 +496,8 @@ function drawHome() {
   $("startgo").hidden = !set.showSearch;
   $("notesdock").hidden = !set.showNotes;
   if (!set.showNotes) $("notes").hidden = true;
-  $("cards").hidden = !set.showNotes && !set.showWeather && !(Cloud.me?.chat && set.showChat) && !(shareLink() && set.showShare);
+  drawYouTubeButton();
+  $("cards").hidden = !set.showNotes && !set.showWeather && !set.showYouTube && !(Cloud.me?.chat && set.showChat) && !(shareLink() && set.showShare);
   drawQuick();
   if (document.activeElement !== $("notepad")) $("notepad").value = profile.notes;
   drawClock();

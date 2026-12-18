@@ -567,3 +567,13 @@ th .sort.on, th .sort:hover { color: var(--ink); }
 #startedition { width: fit-content; margin: 0 auto .7rem; padding: .32rem 1rem; font-size: .9rem; }
 .edition.private { background: linear-gradient(135deg, #f7d98b, #e3a94f); color: #2b1b00; box-shadow: 0 0 14px rgb(240 190 90 / .35); }
 .edition.priority { background: linear-gradient(135deg, #c39bff, #7b5cff); color: #fff; box-shadow: 0 0 14px rgb(150 110 255 / .5); }
+
+/* apps: a YouTube tab shows the app's name instead of the address */
+#go { position: relative; }
+#appchip { display: none; position: absolute; inset: 0; align-items: center; gap: .5rem; padding: 0 1rem 0 .8rem; border: 1px solid rgb(255 255 255 / .08); border-radius: calc(var(--r) * .7); background: rgb(255 255 255 / .06); color: var(--ink); font: 600 .92rem/1 inherit; text-align: left; cursor: text; }
+#appchip:hover { background: rgb(255 255 255 / .09); }
+#appchip svg { width: 1.25rem; height: 1.25rem; }
+body.apptab:not(.showaddr) #appchip { display: inline-flex; }
+body.apptab:not(.showaddr) #address { visibility: hidden; }
+.tab .appmark svg { width: 1rem; height: 1rem; display: block; }
+#ytpill svg { width: 1.15rem; height: 1.15rem; }
