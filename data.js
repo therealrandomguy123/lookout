@@ -21,7 +21,7 @@ const DEFAULTS = {
   clear: 60, blur: 22, corners: 18, size: 100, compact: false, tabSide: "top", hideTabs: false, tabIcons: true,
   showHome: true, showStar: true, showSplit: true, showDark: true, showZoom: false, showFull: true, showHistory: true, showCloak: true,
   startLayout: "center", showLogo: true, showQuick: false, showChat: true, showClock: false, clock24: false, seconds: false, showDate: false, showGreeting: false, name: "", showSearch: true,
-  showTiles: true, tileSize: "m", tileLabels: true, showWeather: false, city: null, unit: "f", showNotes: false, showFeedback: true, showShare: true, showYouTube: true, showAI: true, showAIButton: true,
+  showTiles: true, tileSize: "m", tileLabels: true, showWeather: false, city: null, unit: "f", showNotes: false, showFeedback: true, showShare: true, showYouTube: true, showMail: true, showAI: true, showAIButton: true,
   startup: "restore", homePage: "", engine: "ddg", customEngine: "", newTabNext: false, linksBehind: false, confirmClose: true, suggest: true,
   zoom: 100, siteZoom: true, dark: false, blockAds: true, blockPopups: true, realPopups: true, transport: "epoxy",
   keepHistory: true, historyDays: 90, saveSites: true, wipeOnSignOut: true, keysOn: true,
@@ -31,7 +31,7 @@ const ACTIONS = {
   nextTab: ["Next tab", "Alt+]"], prevTab: ["Previous tab", "Alt+["], address: ["Go to the address bar", "Alt+L"],
   back: ["Back", "Alt+ArrowLeft"], forward: ["Forward", "Alt+ArrowRight"], reload: ["Reload", "Alt+R"], home: ["Start page", "Alt+Home"],
   split: ["Split screen", "Alt+S"], cloak: ["Open in a blank tab", "Alt+K"], zoomIn: ["Zoom in", "Alt+="], zoomOut: ["Zoom out", "Alt+-"], zoomReset: ["Normal zoom", "Alt+0"],
-  dark: ["Dark pages on or off", "Alt+N"], star: ["Add to start page", "Alt+B"], history: ["History", "Alt+H"], settings: ["Settings", "Alt+,"], full: ["Full screen", "Alt+Enter"], help: ["Keyboard shortcuts", "Alt+/"], chat: ["Chat", "Alt+C"], youtube: ["YouTube", "Alt+Y"], ai: ["AI", "Alt+A"], toggleTabs: ["Hide or show tabs", "Alt+X"], askPage: ["Ask AI about this page", "Alt+Q"],
+  dark: ["Dark pages on or off", "Alt+N"], star: ["Add to start page", "Alt+B"], history: ["History", "Alt+H"], settings: ["Settings", "Alt+,"], full: ["Full screen", "Alt+Enter"], help: ["Keyboard shortcuts", "Alt+/"], chat: ["Chat", "Alt+C"], youtube: ["YouTube", "Alt+Y"], mail: ["Temp mail", "Alt+M"], ai: ["AI", "Alt+A"], toggleTabs: ["Hide or show tabs", "Alt+X"], reconnect: ["Reconnect Lookout", "Alt+Shift+R"], askPage: ["Ask AI about this page", "Alt+Q"],
 };
 const uid = () => Math.random().toString(36).slice(2, 10);
 const freshProfile = () => ({

@@ -11,6 +11,7 @@
 <body>
 <aside id="side" aria-label="Chats">
   <button type="button" id="newchat" class="newchat"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>New chat</button>
+  <label class="find"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="m13 13 4 4"/></svg><input id="findchat" type="search" placeholder="Search chats" aria-label="Search chats"></label>
   <nav id="chats" aria-label="Your chats"></nav>
   <p class="sidenote">Chats are kept in this browser only.</p>
 </aside>
@@ -20,17 +21,24 @@
   <section id="welcome">
     <div class="spark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2.5l1.9 5.6 5.6 1.9-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg></div>
     <h1>What can I help with?</h1>
-    <p id="whosub">Ask anything. Explain a topic, help with writing, check your work, or plan something.</p>
+    <p id="whosub">Ask anything. Explain a topic, check your homework, help with writing, or plan something. You can add a picture too.</p>
     <div class="ideas" id="ideas"></div>
   </section>
 
   <form id="composer">
     <div id="attached" hidden></div>
-    <div class="box">
+    <div class="box" id="dropzone">
       <textarea id="input" rows="1" placeholder="Message the AI" aria-label="Message the AI"></textarea>
-      <button type="submit" id="sendbtn" class="send" aria-label="Send"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16V4M5 9l5-5 5 5"/></svg></button>
-      <button type="button" id="stopbtn" class="send stop" aria-label="Stop" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="6" y="6" width="8" height="8" rx="1.5"/></svg></button>
+      <div class="tools-row">
+        <button type="button" id="pic" class="tool" aria-label="Add a picture" title="Add a picture (or paste one)"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="4" width="15" height="12" rx="2"/><circle cx="7" cy="8.5" r="1.5"/><path d="m3 15 4.5-4.5 3 3 2-2 4.5 4.5"/></svg></button>
+        <button type="button" id="lookup" class="tool pilltool" role="switch" aria-checked="false" title="Look things up on Wikipedia before answering"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M2.5 10h15M10 2.5c2.3 2.2 2.3 12.8 0 15M10 2.5c-2.3 2.2-2.3 12.8 0 15"/></svg><span>Look it up</span></button>
+        <span class="grow"></span>
+        <button type="button" id="mic" class="tool" aria-label="Talk instead of typing" title="Talk instead of typing" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7.5" y="2.5" width="5" height="9.5" rx="2.5"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5"/></svg></button>
+        <button type="submit" id="sendbtn" class="send" aria-label="Send"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16V4M5 9l5-5 5 5"/></svg></button>
+        <button type="button" id="stopbtn" class="send stop" aria-label="Stop" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="6" y="6" width="8" height="8" rx="1.5"/></svg></button>
+      </div>
     </div>
+    <input type="file" id="file" accept="image/*" multiple hidden>
     <p id="foot"></p>
   </form>
 </main>

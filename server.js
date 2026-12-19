@@ -215,7 +215,7 @@ const publicFiles = {
   "/go": local("blank.html"), "/get": local("get.html"),
 };
 const privateFiles = {
-  "/data.js": local("data.js"), "/app.js": local("app.js"), "/chat.js": local("chat.js"), "/chat.css": local("chat.css"), "/youtube.js": local("youtube.js"), "/youtube.css": local("youtube.css"), "/ai.js": local("ai.js"), "/ai.css": local("ai.css"), "/home.js": local("home.js"), "/panels.js": local("panels.js"),
+  "/data.js": local("data.js"), "/app.js": local("app.js"), "/chat.js": local("chat.js"), "/chat.css": local("chat.css"), "/youtube.js": local("youtube.js"), "/youtube.css": local("youtube.css"), "/ai.js": local("ai.js"), "/ai.css": local("ai.css"), "/mail.js": local("mail.js"), "/mail.css": local("mail.css"), "/home.js": local("home.js"), "/panels.js": local("panels.js"),
   "/sw.js": local("sw.js"),
   "/scramjet/scramjet.js": engine("scramjet", "scramjet.js"),
   "/scramjet/scramjet.wasm": engine("scramjet", "scramjet.wasm"),
@@ -224,13 +224,18 @@ const privateFiles = {
   "/controller/controller.sw.js": engine("scramjet-controller", "controller.sw.js"),
   "/libcurl.js": engine("libcurl-transport", "index.js"),
   "/epoxy.js": engine("epoxy-transport", "index.js"),
+  // Math in AI answers is drawn with KaTeX, served from here so it works without other sites.
+  "/katex/katex.min.js": path.join(pkgDir("katex"), "dist", "katex.min.js"),
+  "/katex/katex.min.css": path.join(pkgDir("katex"), "dist", "katex.min.css"),
+  ...Object.fromEntries(fs.readdirSync(path.join(pkgDir("katex"), "dist", "fonts")).filter((f) => f.endsWith(".woff2"))
+    .map((f) => ["/katex/fonts/" + f, path.join(pkgDir("katex"), "dist", "fonts", f)])),
 };
 // Every file is read once. Its build number goes into the page's links (?v=...), so the
 // browser can keep a copy for a year and only fetch again after an update.
 const assets = new Map();
 const TEMPLATED = new Set([".html", ".css"]);
 const COMPRESS = new Set([".html", ".css", ".js", ".svg", ".wasm"]);
-const allFiles = [...new Set([...Object.values(publicFiles), ...Object.values(privateFiles), local("index.html"), local("login.html"), local("admin.html"), local("admin.js"), local("chat.html"), local("youtube.html"), local("ai.html")])];
+const allFiles = [...new Set([...Object.values(publicFiles), ...Object.values(privateFiles), local("index.html"), local("login.html"), local("admin.html"), local("admin.js"), local("chat.html"), local("youtube.html"), local("ai.html"), local("mail.html")])];
 export const BUILD = (() => {
   const h = crypto.createHash("sha1");
   for (const f of allFiles.sort()) h.update(fs.readFileSync(f));
@@ -295,7 +300,7 @@ const AI_PROVIDERS = [
   { id: "claude", name: "Claude", key: () => process.env.ANTHROPIC_API_KEY, kind: "anthropic",
     base: process.env.ANTHROPIC_BASE || "https://api.anthropic.com/v1", model: process.env.CLAUDE_MODEL || "claude-haiku-5-5" },
   { id: "groq", name: "Groq", key: () => process.env.GROQ_API_KEY, kind: "openai",
-    base: process.env.GROQ_BASE || "https://api.groq.com/openai/v1", model: process.env.GROQ_MODEL || "openai/gpt-oss-120b" },
+    base: process.env.GROQ_BASE || "https://api.groq.com/openai/v1", model: process.env.GROQ_MODEL || "openai/gpt-oss-120b", vision: process.env.GROQ_VISION_MODEL || "qwen/qwen3.8-27b" },
   { id: "gemini", name: "Gemini", key: () => process.env.GEMINI_API_KEY, kind: "openai",
     base: process.env.GEMINI_BASE || "https://generativelanguage.googleapis.com/v1beta/openai", model: process.env.GEMINI_MODEL || "gemini-flash-latest" },
 ].map((p) => ({ ...p, key: String(p.key() || "").trim() })).filter((p) => p.key);
@@ -310,21 +315,47 @@ function aiCount(id, add = 0) {
   return n;
 }
 const AI_SYSTEM = () => `You are the AI assistant built into Lookout, a web browser that runs inside a web page.
-Be genuinely helpful, accurate and clear. Answer directly; use short paragraphs, and Markdown (lists, **bold**, code blocks) when it helps.
-If you aren't sure of something, say so rather than guessing. You can't browse the web or see the user's screen, except page text the user chooses to attach.
+Be genuinely helpful, accurate and clear, like a smart friend who knows a lot.
+- Answer the question first, then add detail only if it helps. Match the length to the question: short questions get short answers.
+- Use Markdown when it helps: short paragraphs, lists, **bold** for key terms, tables for comparisons, and code blocks with the language name.
+- Write math with LaTeX: $...$ inline and $$...$$ on its own line. For homework, show the steps clearly so the person can learn how it's done.
+- If you aren't sure, say so instead of guessing. Never invent facts, quotes, links or sources.
+- You can't browse the web or see the screen, except text, pictures or look-ups the person chooses to share. When those are included, use them and say where facts came from.
 Today's date is ${new Date().toISOString().slice(0, 10)}.`;
+const AI_BUDGET = 18_000; // characters of conversation sent per question, so a free plan's per-minute limit isn't hit
+// Looks facts up on Wikipedia (free and official), for the "Look it up" switch.
+const WIKI_API = process.env.WIKI_API || "https://en.wikipedia.org/w/api.php";
+async function wikiLookup(question) {
+  const ua = { "User-Agent": "Lookout/5 (self-hosted browser; AI look-ups)", "Api-User-Agent": "Lookout/5 (self-hosted browser; AI look-ups)" };
+  const q = String(question).replace(/\s+/g, " ").slice(0, 200);
+  const found = await fetch(`${WIKI_API}?action=query&list=search&format=json&srlimit=3&srsearch=${encodeURIComponent(q)}`, { headers: ua, signal: AbortSignal.timeout(6000) }).then((r) => r.json());
+  const titles = (found?.query?.search || []).map((x) => x.title).slice(0, 3);
+  if (!titles.length) return [];
+  const pages = await fetch(`${WIKI_API}?action=query&prop=extracts|info&inprop=url&exintro=1&explaintext=1&exlimit=3&format=json&titles=${encodeURIComponent(titles.join("|"))}`, { headers: ua, signal: AbortSignal.timeout(6000) }).then((r) => r.json());
+  return Object.values(pages?.query?.pages || {}).filter((p) => p.extract).sort((a, b) => titles.indexOf(a.title) - titles.indexOf(b.title))
+    .map((p) => ({ title: p.title, url: p.fullurl || `https://en.wikipedia.org/wiki/${encodeURIComponent(p.title.replace(/ /g, "_"))}`, text: p.extract.slice(0, 2500) }));
+}
+// Pictures go only with the newest question. Each provider wants them written its own way.
+function aiContent(p, m) {
+  if (!m.images?.length) return m.content;
+  if (p.kind === "anthropic") return [...m.images.map((u) => { const [, type, data] = /^data:(image\/[\w+.-]+);base64,(.+)$/.exec(u) || []; return { type: "image", source: { type: "base64", media_type: type, data } }; }), { type: "text", text: m.content || "What's in this picture?" }];
+  return [{ type: "text", text: m.content || "What's in this picture?" }, ...m.images.map((u) => ({ type: "image_url", image_url: { url: u } }))];
+}
 // Streams one answer from one provider. Calls onText for each piece. Throws {retry:true} to move on.
-async function aiStream(p, messages, system, onText, signal) {
+async function aiStream(p, turns, system, onText, signal) {
   const anthropic = p.kind === "anthropic";
   if (anthropic) system = "You are Claude, made by Anthropic. " + system;
+  const pictures = turns.some((m) => m.images?.length);
+  const model = pictures && p.vision ? p.vision : p.model;
+  const messages = turns.map((m) => ({ role: m.role, content: aiContent(p, m) }));
   const r = await fetch(p.base + (anthropic ? "/messages" : "/chat/completions"), {
     method: "POST", signal,
     headers: anthropic
       ? { "x-api-key": p.key, "anthropic-version": "2023-06-01", "content-type": "application/json" }
       : { authorization: "Bearer " + p.key, "content-type": "application/json" },
     body: JSON.stringify(anthropic
-      ? { model: p.model, max_tokens: 2048, system, messages, stream: true }
-      : { model: p.model, messages: [{ role: "system", content: system }, ...messages], stream: true, max_tokens: 2048 }),
+      ? { model, max_tokens: 3000, system, messages, stream: true }
+      : { model, messages: [{ role: "system", content: system }, ...messages], stream: true, max_tokens: 3000 }),
   });
   if (!r.ok || !r.body) {
     const why = r.status === 429 || r.status === 402 || r.status === 403 || r.status === 400 && anthropic ? "limit" : r.status >= 500 ? "down" : "error";
@@ -357,19 +388,40 @@ async function aiAnswer(req, res, me, body) {
   const isOwner = PRIVATE;
   const limit = aiLimit();
   if (!isOwner && aiCount(me.id) >= limit) throw new Problem(429, limit ? `You've used today's ${limit} AI messages. They come back tomorrow.` : "The AI is turned off for everyone right now.");
-  // Clean up what the page sent: last 24 turns, text only, sizes capped.
-  const turns = (Array.isArray(body.messages) ? body.messages : []).slice(-24)
-    .map((m) => ({ role: m?.role === "assistant" ? "assistant" : "user", content: String(m?.content ?? "").slice(0, 12_000) }))
-    .filter((m) => m.content.trim());
+  // Clean up what the page sent: text only (plus pictures on the newest question), and only as much
+  // of the conversation as fits the budget, newest first.
+  const all = (Array.isArray(body.messages) ? body.messages : []).slice(-40)
+    .map((m) => ({ role: m?.role === "assistant" ? "assistant" : "user", content: String(m?.content ?? "").slice(0, 12_000) }));
+  const last = Array.isArray(body.messages) ? body.messages.at(-1) : null;
+  const images = (Array.isArray(last?.images) ? last.images : []).filter((u) => typeof u === "string" && /^data:image\/(png|jpe?g|webp|gif);base64,[\w+/=]+$/.test(u) && u.length < 2_500_000).slice(0, 3);
+  if (all.length && images.length) all[all.length - 1].images = images;
+  let page = body.page && typeof body.page === "object" && body.page.text ? body.page : null;
+  let room = AI_BUDGET - (page ? Math.min(String(page.text).length, 8000) : 0) - (body.lookup ? 6000 : 0);
+  const turns = [];
+  for (let i = all.length - 1; i >= 0; i--) {
+    const m = all[i];
+    if (!m.content.trim() && !m.images) continue;
+    if (turns.length && room - m.content.length < 0) break;
+    room -= m.content.length;
+    turns.unshift(turns.length ? m : { ...m, content: m.content.slice(0, Math.max(2000, AI_BUDGET)) });
+  }
   while (turns.length && turns[0].role !== "user") turns.shift();
   if (!turns.length || turns.at(-1).role !== "user") throw new Problem(400, "Type a message first.");
   let system = AI_SYSTEM();
-  const page = body.page && typeof body.page === "object" ? body.page : null;
-  if (page && page.text) {
-    system += `\n\nThe user attached the web page they were reading. Use it to answer.\nTitle: ${String(page.title || "").slice(0, 300)}\nAddress: ${String(page.url || "").slice(0, 500)}\nPage text:\n"""\n${String(page.text).slice(0, 14_000)}\n"""`;
+  if (page) {
+    system += `\n\nThe user attached the web page they were reading. Use it to answer.\nTitle: ${String(page.title || "").slice(0, 300)}\nAddress: ${String(page.url || "").slice(0, 500)}\nPage text:\n"""\n${String(page.text).slice(0, 8000)}\n"""`;
   }
   res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store", "X-Accel-Buffering": "no" });
   const send = (o) => res.write("data: " + JSON.stringify(o) + "\n\n");
+  if (body.lookup) {
+    send({ status: "Looking it up" });
+    const found = await wikiLookup(String(body.lookupQuery || turns.at(-1).content)).catch(() => []);
+    if (found.length) {
+      system += "\n\nLook-up results from Wikipedia, for the person's question. Use them where they help, and mention which article a fact came from:\n" +
+        found.map((f, i) => `[${i + 1}] ${f.title} (${f.url})\n${f.text}`).join("\n\n");
+      send({ sources: found.map(({ title, url }) => ({ title, url })) });
+    } else send({ sources: [] });
+  }
   const stop = new AbortController();
   res.on("close", () => stop.abort());
   let started = false, lastWhy = "";
@@ -416,10 +468,47 @@ function ytLength(iso) {
   const h = Number(m[1] || 0) * 24 + Number(m[2] || 0), min = Number(m[3] || 0), s = String(Number(m[4] || 0)).padStart(2, "0");
   return h ? `${h}:${String(min).padStart(2, "0")}:${s}` : `${min}:${s}`;
 }
+const ytSeconds = (iso) => { const m = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(iso || ""); return m ? ((Number(m[1] || 0) * 24 + Number(m[2] || 0)) * 60 + Number(m[3] || 0)) * 60 + Number(m[4] || 0) : 0; };
 const ytItem = (v) => ({
-  id: v.id, title: unescapeHtml(v.snippet?.title), channel: unescapeHtml(v.snippet?.channelTitle), published: v.snippet?.publishedAt || null,
-  length: v.snippet?.liveBroadcastContent === "live" ? "LIVE" : ytLength(v.contentDetails?.duration), views: Number(v.statistics?.viewCount) || null,
+  id: v.id, title: unescapeHtml(v.snippet?.title), channel: unescapeHtml(v.snippet?.channelTitle), channelId: v.snippet?.channelId || "", published: v.snippet?.publishedAt || null,
+  length: v.snippet?.liveBroadcastContent === "live" ? "LIVE" : ytLength(v.contentDetails?.duration), seconds: ytSeconds(v.contentDetails?.duration),
+  views: Number(v.statistics?.viewCount) || null,
 });
+const ytThumb = (t) => (t?.medium || t?.high || t?.default)?.url || "";
+const ytChannel = (c) => ({
+  kind: "channel", id: c.id, title: unescapeHtml(c.snippet?.title), handle: c.snippet?.customUrl || "", avatar: (c.snippet?.thumbnails?.medium || c.snippet?.thumbnails?.default)?.url || "",
+  description: c.snippet?.description || "", subs: c.statistics?.hiddenSubscriberCount ? null : Number(c.statistics?.subscriberCount) || null,
+  videos: Number(c.statistics?.videoCount) || null, banner: c.brandingSettings?.image?.bannerExternalUrl || "",
+  uploads: c.contentDetails?.relatedPlaylists?.uploads || (String(c.id).startsWith("UC") ? "UU" + String(c.id).slice(2) : ""),
+});
+const ytPlaylist = (p) => ({
+  kind: "playlist", id: p.id?.playlistId || p.id, title: unescapeHtml(p.snippet?.title), channel: unescapeHtml(p.snippet?.channelTitle), channelId: p.snippet?.channelId || "",
+  thumb: ytThumb(p.snippet?.thumbnails), count: Number(p.contentDetails?.itemCount) || null, description: p.snippet?.description || "",
+});
+// YouTube gives about 100 searches a day for the whole site. Everything else (channels, comments,
+// playlists, the subscriptions feed) is cheap. Searches are cached for 6 hours, and the last few
+// searches of the day are kept for whoever needs them.
+const ytSearchDay = { day: "", n: 0 };
+const YT_SEARCH_DAY = Math.max(1, Number(process.env.YOUTUBE_SEARCHES_PER_DAY) || 95);
+function ytSearchBudget() {
+  const day = new Date(Date.now() - 8 * 3_600_000).toISOString().slice(0, 10); // resets around midnight Pacific
+  if (ytSearchDay.day !== day) Object.assign(ytSearchDay, { day, n: 0 });
+  if (ytSearchDay.n >= YT_SEARCH_DAY) throw new Problem(503, "YouTube search has used up today's free allowance. It comes back after midnight Pacific time. Channels, subscriptions and links still work.");
+  ytSearchDay.n++;
+}
+async function ytChannels(ids) {
+  if (!ids.length) return [];
+  const found = await ytGet("/channels", { part: "snippet,statistics,contentDetails,brandingSettings", id: ids.join(","), maxResults: 50 });
+  const byId = new Map((found.items || []).map((c) => [c.id, ytChannel(c)]));
+  return ids.map((id) => byId.get(id)).filter(Boolean);
+}
+// Newest uploads of a channel, from its uploads playlist (cheap, and no search needed).
+async function ytUploads(channelId, max = 12, page = "") {
+  const uploads = "UU" + channelId.slice(2);
+  const found = await ytGet("/playlistItems", { part: "contentDetails", playlistId: uploads, maxResults: max, ...(page ? { pageToken: page } : {}) }).catch((e) => { if (e.status === 404) return { items: [] }; throw e; });
+  return { items: await ytVideos((found.items || []).map((i) => i.contentDetails?.videoId).filter(Boolean)), next: found.nextPageToken || null };
+}
+const ytCatOk = new Set(["0", "10", "17", "20", "24", "25", "28", "1", "23", "26"]);
 async function ytGet(pathname, params) {
   const u = new URL(YT_API + pathname);
   for (const [k, v] of Object.entries({ ...params, key: YT_KEY })) u.searchParams.set(k, v);
@@ -432,6 +521,8 @@ async function ytGet(pathname, params) {
     const reason = body?.error?.errors?.[0]?.reason || "";
     if (reason === "quotaExceeded" || reason === "dailyLimitExceeded") throw new Problem(503, "YouTube search has used up today's free allowance. It resets at midnight Pacific time.");
     if (/key/i.test(reason) || /API key/i.test(body?.error?.message || "")) throw new Problem(503, "The YouTube API key isn't working. The owner should check YOUTUBE_API_KEY in Render.");
+    if (reason === "commentsDisabled") throw new Problem(403, "Comments are turned off for this video.");
+    if (r.status === 404 || reason === "playlistNotFound" || reason === "channelNotFound" || reason === "videoChartNotFound") throw new Problem(404, "YouTube couldn't find that.");
     throw new Problem(502, "YouTube didn't answer. Try again in a moment.");
   }
   return body;
@@ -566,34 +657,115 @@ async function api(req, res, url) {
       // there is one, otherwise the open site. Every download page there gives the normal launcher.
       share: shareSite(req), shareSignup: ROOMY ? (openSiteInfo(), openInfo?.signup || "open") : (await openSiteInfo()).signup });
   }
-  if (route === "POST /api/ai/chat") return aiAnswer(req, res, me, await readJson(req, 400_000));
+  if (route === "POST /api/ai/chat") return aiAnswer(req, res, me, await readJson(req, 8_000_000));
   if (route === "GET /api/ai/status") {
     const isOwner = PRIVATE;
     return send({ ready: AI_PROVIDERS.length > 0, services: AI_PROVIDERS.map((p) => p.name), left: isOwner ? null : Math.max(0, aiLimit() - aiCount(me.id)), limit: isOwner ? null : aiLimit() });
   }
-  if (route === "GET /api/youtube/home") {
-    if (!YT_KEY) return send({ ready: false });
-    const popular = await ytCached("popular", 30 * 60_000, async () =>
-      (await ytGet("/videos", { part: "snippet,contentDetails,statistics", chart: "mostPopular", regionCode: "US", maxResults: 24 })).items.map(ytItem));
-    return send({ ready: true, popular });
-  }
-  if (route === "GET /api/youtube/search") {
-    if (!YT_KEY) throw new Problem(503, "Search isn't set up yet. The owner needs to add a YouTube API key.");
-    const q = String(url.searchParams.get("q") || "").trim().slice(0, 100);
-    const page = String(url.searchParams.get("page") || "").replace(/[^\w-]/g, "").slice(0, 60);
-    if (!q) throw new Problem(400, "Type something to search for.");
-    const key = "s:" + q.toLowerCase() + ":" + page;
-    if (!ytCache.has(key) && !ytAllowed(me.id)) throw new Problem(429, "That's a lot of searches. Try again in a little while.");
-    return send(await ytCached(key, 60 * 60_000, async () => {
-      const found = await ytGet("/search", { part: "snippet", type: "video", q, maxResults: 24, safeSearch: "moderate", ...(page ? { pageToken: page } : {}) });
-      return { items: await ytVideos(found.items.map((i) => i.id?.videoId).filter(Boolean)), next: found.nextPageToken || null };
-    }));
-  }
-  if (route === "GET /api/youtube/video") {
-    const id = String(url.searchParams.get("id") || "");
-    if (!/^[\w-]{11}$/.test(id)) throw new Problem(400, "That isn't a YouTube video.");
-    if (!YT_KEY) return send({ id, title: "", channel: "" });
-    return send(await ytCached("v:" + id, 60 * 60_000, async () => (await ytVideos([id]))[0] || { id, title: "", channel: "" }));
+  if (route.startsWith("GET /api/youtube/")) {
+    const q = (k, n = 100) => String(url.searchParams.get(k) || "").trim().slice(0, n);
+    const idOk = (v, re = /^[\w-]{2,64}$/) => { if (!re.test(v)) throw new Problem(400, "That isn't a YouTube link."); return v; };
+    const page = q("page", 80).replace(/[^\w-]/g, "");
+    const need = () => { if (!YT_KEY) throw new Problem(503, "YouTube isn't set up yet. The owner needs to add a YouTube API key. You can still paste any video link to play it."); };
+    const what = route.slice("GET /api/youtube/".length);
+    if (what === "home") {
+      if (!YT_KEY) return send({ ready: false });
+      const cat = ytCatOk.has(q("cat")) ? q("cat") : "0";
+      const popular = await ytCached("popular:" + cat, 30 * 60_000, async () =>
+        (await ytGet("/videos", { part: "snippet,contentDetails,statistics", chart: "mostPopular", regionCode: "US", maxResults: 48, ...(cat !== "0" ? { videoCategoryId: cat } : {}) })).items.map(ytItem))
+        .catch((e) => { if (e.status === 404) return []; throw e; });
+      return send({ ready: true, popular });
+    }
+    if (what === "shorts") {
+      need();
+      // One search for Shorts, shared by everyone and kept for 6 hours.
+      return send(await ytCached("shorts:" + page, 6 * 3_600_000, async () => {
+        ytSearchBudget();
+        const found = await ytGet("/search", { part: "snippet", type: "video", q: "#shorts", videoDuration: "short", order: "viewCount", publishedAfter: new Date(Date.now() - 7 * 86_400_000).toISOString(), regionCode: "US", maxResults: 30, safeSearch: "moderate", ...(page ? { pageToken: page } : {}) });
+        return { items: (await ytVideos(found.items.map((i) => i.id?.videoId).filter(Boolean))).filter((v) => v.seconds && v.seconds <= 180), next: found.nextPageToken || null };
+      }));
+    }
+    if (what === "search") {
+      need();
+      const text = q("q");
+      if (!text) throw new Problem(400, "Type something to search for.");
+      const kind = ["video", "channel", "playlist"].includes(q("type")) ? q("type") : "all";
+      const key = `s:${kind}:${text.toLowerCase()}:${page}`;
+      if (!ytCache.has(key) && !ytAllowed(me.id)) throw new Problem(429, "That's a lot of searches. Try again in a little while.");
+      return send(await ytCached(key, 6 * 3_600_000, async () => {
+        ytSearchBudget();
+        const found = await ytGet("/search", { part: "snippet", type: kind === "all" ? "video,channel,playlist" : kind, q: text, maxResults: 25, safeSearch: "moderate", ...(page ? { pageToken: page } : {}) });
+        const vids = await ytVideos(found.items.filter((i) => i.id?.videoId).map((i) => i.id.videoId));
+        const chans = await ytChannels(found.items.filter((i) => i.id?.kind === "youtube#channel").map((i) => i.id.channelId));
+        const vmap = new Map(vids.map((v) => [v.id, v])), cmap = new Map(chans.map((c) => [c.id, c]));
+        const items = found.items.map((i) => i.id?.videoId ? vmap.get(i.id.videoId) : i.id?.channelId && i.id.kind === "youtube#channel" ? cmap.get(i.id.channelId)
+          : i.id?.playlistId ? ytPlaylist({ id: i.id, snippet: i.snippet }) : null).filter(Boolean);
+        return { items, next: found.nextPageToken || null };
+      }));
+    }
+    if (what === "video") {
+      const id = idOk(q("id"), /^[\w-]{11}$/);
+      if (!YT_KEY) return send({ id, title: "", channel: "" });
+      return send(await ytCached("vd:" + id, 30 * 60_000, async () => {
+        const found = await ytGet("/videos", { part: "snippet,contentDetails,statistics", id });
+        const v = found.items?.[0];
+        if (!v) throw new Problem(404, "That video isn't available.");
+        const item = { ...ytItem(v), description: v.snippet?.description || "", likes: Number(v.statistics?.likeCount) || null, comments: Number(v.statistics?.commentCount) || null, tags: (v.snippet?.tags || []).slice(0, 12) };
+        const [ch] = await ytChannels([item.channelId]).catch(() => []);
+        return { ...item, channelInfo: ch || null };
+      }));
+    }
+    if (what === "comments") {
+      need();
+      const id = idOk(q("id"), /^[\w-]{11}$/);
+      const order = q("order") === "time" ? "time" : "relevance";
+      return send(await ytCached(`cm:${id}:${order}:${page}`, 15 * 60_000, async () => {
+        const found = await ytGet("/commentThreads", { part: "snippet", videoId: id, maxResults: 20, order, textFormat: "plainText", ...(page ? { pageToken: page } : {}) });
+        return { items: (found.items || []).map((t) => { const c = t.snippet?.topLevelComment?.snippet || {};
+          return { author: c.authorDisplayName || "", avatar: c.authorProfileImageUrl || "", channelId: c.authorChannelId?.value || "", text: String(c.textDisplay || c.textOriginal || "").slice(0, 4000), likes: Number(c.likeCount) || 0, published: c.publishedAt || null, replies: Number(t.snippet?.totalReplyCount) || 0 }; }),
+          next: found.nextPageToken || null };
+      }));
+    }
+    if (what === "channel") {
+      need();
+      const handle = q("handle").replace(/^@/, "");
+      const id = handle ? "" : idOk(q("id"), /^UC[\w-]{22}$/);
+      const ch = await ytCached("ch:" + (id || "@" + handle.toLowerCase()), 60 * 60_000, async () => {
+        const found = await ytGet("/channels", { part: "snippet,statistics,contentDetails,brandingSettings", ...(id ? { id } : { forHandle: "@" + idOk(handle, /^[\w.-]{1,60}$/) }) });
+        if (!found.items?.[0]) throw new Problem(404, "That channel isn't on YouTube.");
+        return ytChannel(found.items[0]);
+      });
+      const tab = q("tab");
+      if (tab === "playlists") return send({ channel: ch, ...(await ytCached(`chp:${ch.id}:${page}`, 60 * 60_000, async () => {
+        const found = await ytGet("/playlists", { part: "snippet,contentDetails", channelId: ch.id, maxResults: 24, ...(page ? { pageToken: page } : {}) });
+        return { items: (found.items || []).map(ytPlaylist), next: found.nextPageToken || null };
+      })) });
+      return send({ channel: ch, ...(await ytCached(`chu:${ch.id}:${page}`, 20 * 60_000, () => ytUploads(ch.id, 30, page))) });
+    }
+    if (what === "playlist") {
+      need();
+      const id = idOk(q("id"), /^[\w-]{10,64}$/);
+      return send(await ytCached(`pl:${id}:${page}`, 20 * 60_000, async () => {
+        const info = page ? null : (await ytGet("/playlists", { part: "snippet,contentDetails", id })).items?.[0];
+        if (!page && !info) throw new Problem(404, "That playlist isn't available. It may be private.");
+        const found = await ytGet("/playlistItems", { part: "contentDetails", playlistId: id, maxResults: 50, ...(page ? { pageToken: page } : {}) });
+        return { playlist: info ? ytPlaylist(info) : null, items: await ytVideos((found.items || []).map((i) => i.contentDetails?.videoId).filter(Boolean)), next: found.nextPageToken || null };
+      }));
+    }
+    if (what === "feed") {
+      need();
+      // The subscriptions feed: newest uploads from up to 40 channels someone follows. No searches used.
+      const ids = [...new Set(q("ids", 2000).split(",").filter((c) => /^UC[\w-]{22}$/.test(c)))].slice(0, 40);
+      const lists = await Promise.all(ids.map((c) => ytCached("feed:" + c, 30 * 60_000, () => ytUploads(c, 6).then((r) => r.items)).catch(() => [])));
+      const items = lists.flat().sort((x, y) => Date.parse(y.published || 0) - Date.parse(x.published || 0)).slice(0, 60);
+      return send({ items });
+    }
+    if (what === "channels") {
+      need();
+      const ids = [...new Set(q("ids", 2000).split(",").filter((c) => /^UC[\w-]{22}$/.test(c)))].slice(0, 50);
+      return send({ items: await ytCached("chs:" + ids.sort().join(","), 60 * 60_000, () => ytChannels(ids)) });
+    }
+    throw new Problem(404, "Nothing here.");
   }
   if (route === "POST /api/signout-all") {
     await store.endSessions(me.id);
@@ -1087,10 +1259,11 @@ async function handle(req, res) {
     if (!PRIVATE || !me || !isOwner(me.username)) return res.writeHead(404, { "Content-Type": "text/plain" }).end("Nothing here.");
     return sendFile(req, res, local(url.pathname === "/admin" ? "admin.html" : "admin.js"), true);
   }
-  if (!me && (url.pathname === "/chat" || url.pathname === "/youtube" || url.pathname === "/ai")) return res.writeHead(302, { Location: "/" }).end();
+  if (!me && (url.pathname === "/chat" || url.pathname === "/youtube" || url.pathname === "/ai" || url.pathname === "/mail")) return res.writeHead(302, { Location: "/" }).end();
   if (!me) return res.writeHead(401, { "Content-Type": "text/plain" }).end("Sign in first.");
   if (url.pathname === "/youtube") return sendFile(req, res, local("youtube.html"), true);
   if (url.pathname === "/ai") return sendFile(req, res, local("ai.html"), true);
+  if (url.pathname === "/mail") return sendFile(req, res, local("mail.html"), true);
   if (url.pathname === "/download/launcher/own") return sendLauncher(req, res, "own");
   if (url.pathname === "/download/launcher/priority") {
     if (ROOMY || !(await hasPriority(me.id))) return res.writeHead(404, { "Content-Type": "text/plain" }).end("Nothing here.");

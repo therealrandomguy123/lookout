@@ -13,6 +13,7 @@ const ICONS = {
   chat: "M3.500 4.500h13v9H9l-4 3v-3H3.500z",
   bolt: "M11 2.500 4.500 11h5l-1 6.500L15 9h-5z",
   tabs: "M2.500 4.500h15v11h-15zM2.500 8h15M6.500 4.500V8",
+  mail: "M2.500 5h15v10h-15zM2.800 5.400 10 11l7.200-5.600",
   spark: "M9 2.500l1.700 4.800 4.800 1.700-4.800 1.700L9 15.500l-1.700-4.800L2.500 9l4.800-1.700zM15.500 13l.700 1.800 1.800.700-1.800.700-.700 1.800-.700-1.800-1.800-.700 1.800-.700z",
   look: "M10 3l1.600 4.400L16 9l-4.400 1.600L10 15l-1.600-4.400L4 9l4.400-1.600zM15.500 13.500l.6 1.400 1.400.6-1.400.6-.6 1.400-.6-1.400-1.400-.6 1.400-.6z",
   window: "M3.500 4.500h13v11h-13zM3.500 8h13M6 6.200h.01M8.200 6.200h.01",
@@ -448,7 +449,9 @@ function drawShareButton() { $("sharedock").hidden = !(shareLink() && set.showSh
 const YT_MARK = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1.5" y="4.5" width="21" height="15" rx="4.5" fill="#ff1f1f"/><path d="M10 8.6v6.8l5.8-3.4z" fill="#fff"/></svg>';
 $("ytpill").innerHTML = YT_MARK + "<span>YouTube</span>";
 $("ytpill").onclick = () => openYouTube();
-function drawYouTubeButton() { $("ytdock").hidden = !set.showYouTube; }
+function drawYouTubeButton() { $("ytdock").hidden = !set.showYouTube; $("maildock").hidden = !set.showMail; }
+$("mailpill").innerHTML = icon("mail") + "<span>Temp mail</span>";
+$("mailpill").onclick = () => openInternal("lookout://mail");
 function drawChatButton() {
   const on = !!(Cloud.me?.chat && set.showChat);
   $("chatbtn").hidden = !on;
@@ -521,7 +524,7 @@ function drawHome() {
   $("notesdock").hidden = !set.showNotes;
   if (!set.showNotes) $("notes").hidden = true;
   drawYouTubeButton();
-  $("cards").hidden = !set.showNotes && !set.showWeather && !set.showYouTube && !(Cloud.me?.chat && set.showChat) && !(shareLink() && set.showShare);
+  $("cards").hidden = !set.showNotes && !set.showWeather && !set.showYouTube && !set.showMail && !(Cloud.me?.chat && set.showChat) && !(shareLink() && set.showShare);
   drawQuick();
   if (document.activeElement !== $("notepad")) $("notepad").value = profile.notes;
   drawClock();

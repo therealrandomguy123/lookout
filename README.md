@@ -223,3 +223,29 @@ The start page begins clean: the Lookout logo, the search box, the Ask AI button
 
 The tabs button at the left of the toolbar (or **Alt+X**) hides the tabs, along the top or down the left, for more room. While they're hidden the button shows how many tabs are open; press it again to bring them back. **Settings → Tabs and toolbar → Hide the tabs** does the same.
 
+## 5.5
+
+### YouTube app, like YouTube
+`lookout://youtube` (Alt+Y) now works like YouTube itself: a home feed with topic chips and a Shorts shelf, search that finds videos, channels and playlists, and a watch page with the description (clickable links and timestamps), comments, Like, Watch later, Share, Up next and autoplay. It also remembers where you stopped in a video. Channel pages (also `@handle` links), playlists, Shorts, a Subscriptions feed, History, Watch later and Liked videos are all here. Subscriptions, history and lists are saved in each person's browser only. History has **Clear all watch history**, **Pause watch history**, remove-one buttons, and the same for search history.
+
+Everything comes from YouTube's official API, and videos play in YouTube's official player. A free API key allows about **100 searches a day for the whole site**, so searches are cached for 6 hours. Channels, comments, playlists and the Subscriptions feed don't use searches. Change the site's daily search budget with `YOUTUBE_SEARCHES_PER_DAY` (default 95).
+
+### AI
+- Edit a question and ask again, rename chats, search chats.
+- Math is drawn properly (KaTeX), and code is coloured.
+- **Pictures:** add, paste or drop a photo or screenshot and ask about it. With Groq, Lookout switches to its picture-reading model (`GROQ_VISION_MODEL`, default `qwen/qwen3.8-27b`).
+- **Look it up:** looks facts up on Wikipedia (free and official) before answering, and lists the sources.
+- Talk instead of typing (where the browser allows the microphone), and **Read aloud**.
+- Long chats are trimmed to fit the free plans' per-minute limits.
+
+### Temp mail
+`lookout://mail` (the **Temp mail** button, or Alt+M) gives a throwaway email address for signing up to things without your own. New mail shows up by itself, codes are easy to copy, emails show with scripts off, and their links open in a Lookout tab. It uses mail.tm's free API straight from each person's browser (mail.tm's rules ask that it isn't passed through another server, and that they're credited). Addresses are kept in that browser only. They're temporary: losing one means losing the accounts made with it. Some networks block temporary email; then it offers to open mail.tm in a tab.
+
+### Staying connected
+If something removes Lookout's background worker, stops it, or cuts the connection (Wi-Fi drops, the computer sleeps, another program closes tabs), Lookout notices and reconnects by itself, then reloads your tabs. If the server can't be reached it says so and keeps trying. **Settings → Browsing → Reconnect Lookout** or **Alt+Shift+R** does it by hand.
+
+### Other
+- The calculator in front of the download page is now **Quick Calculator**: standard, scientific, percentages, a unit converter and a history panel. The secret way in is the same.
+- When a site shows a "checking you're a person" page, Lookout explains it once. These checks are the site's own and appear more on shared connections.
+- The tab count badge on the tabs button is gone.
+

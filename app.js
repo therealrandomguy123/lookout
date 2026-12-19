@@ -43,6 +43,95 @@ async function switchTransport(name) {
   }
 }
 
+// ---------- staying connected ----------
+// Lookout's pages go through a background worker in this browser and a connection to the server.
+// If something removes the worker, stops it, or cuts the connection (Wi-Fi drops, the computer
+// sleeps, another program closes tabs), pages stop loading. Lookout checks every so often, when you
+// come back to the tab, and whenever a page comes back as an error, and then reconnects by itself.
+let healing = null, healedAt = 0, workerBorn = "";
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function linkBar(text, button) {
+  $("linkbar").hidden = !text;
+  $("linktext").textContent = text || "";
+  $("linkbtn").hidden = !button;
+}
+function askWorker(worker, ms = 4000) {
+  return new Promise((done) => {
+    if (!worker) return done(null);
+    const ch = new MessageChannel();
+    const t = setTimeout(() => done(null), ms);
+    ch.port1.onmessage = (e) => { clearTimeout(t); done(e.data?.lookoutPong || null); };
+    try { worker.postMessage({ lookoutPing: 1 }, [ch.port2]); } catch { clearTimeout(t); done(null); }
+  });
+}
+const serverUp = () => fetch("/api/ping?c=" + Date.now(), { cache: "no-store", signal: AbortSignal.timeout(8000) }).then((r) => r.ok, () => false);
+// Quick check: is the worker still registered, the same one, and answering?
+async function engineOk() {
+  if (!controller) return true;
+  const reg = await navigator.serviceWorker.getRegistration("/").catch(() => null);
+  if (!reg?.active) return false;
+  if (controller.serviceWorkerController && controller.serviceWorkerController !== reg.active) return false;
+  const born = await askWorker(reg.active);
+  if (!born) return false;
+  if (workerBorn && born !== workerBorn) { workerBorn = born; controller.setupMessagePort?.(); } // it restarted: hand it the line again
+  workerBorn = born;
+  return true;
+}
+function heal(why = "check", { force = false } = {}) {
+  if (healing || !controller) return healing;
+  healing = (async () => {
+    try {
+      if (!force && (await engineOk()) && why === "check") return false;
+      linkBar("Reconnecting Lookout…");
+      // 1. wait for the server
+      for (let wait = 2000; !(await serverUp()); wait = Math.min(wait * 1.6, 30_000)) {
+        linkBar("Lookout can't reach its server. Trying again…", true);
+        await Promise.race([sleep(wait), new Promise((r) => (retryNow = r))]);
+      }
+      linkBar("Reconnecting Lookout…");
+      // 2. bring back the background worker if it's gone or not answering
+      let reg = await navigator.serviceWorker.getRegistration("/").catch(() => null);
+      if (!reg?.active || !(await askWorker(reg.active))) {
+        reg = await navigator.serviceWorker.register("/sw.js");
+        await navigator.serviceWorker.ready;
+        for (let i = 0; i < 30 && !reg.active; i++) await sleep(100);
+      }
+      const worker = reg.active;
+      if (worker && controller.serviceWorkerController !== worker) controller.serviceWorkerController = worker;
+      workerBorn = (await askWorker(worker)) || "";
+      controller.setupMessagePort?.();
+      // 3. a fresh connection to the server
+      try { controller.setTransport(await makeTransport(set.transport)); } catch (e) { console.warn(e); }
+      await sleep(150);
+      // 4. reload the pages that were open
+      for (const t of tabs) if (t.frame && t.url && !t.frame.internal) load(t, t.url, t.at);
+      healedAt = Date.now();
+      linkBar("");
+      toast("Reconnected");
+      return true;
+    } catch (e) {
+      console.warn("Reconnect failed", e);
+      linkBar("Lookout lost its connection.", true);
+      return false;
+    } finally { healing = null; }
+  })();
+  return healing;
+}
+let retryNow = () => {};
+// A page that comes back as Lookout's own "not found" or a worker error means the worker isn't there.
+function brokenFrame(el) {
+  try {
+    const doc = el.contentDocument;
+    const text = doc?.contentType === "text/plain" ? (doc.body?.innerText || "").trim() : "";
+    return /^(Nothing here\.|Internal Service Worker Error)/.test(text);
+  } catch { return false; }
+}
+setInterval(() => { if (!document.hidden && controller) heal("check"); }, 20_000);
+document.getElementById("linkbtn")?.addEventListener("click", () => { retryNow(); if (!healing) heal("manual", { force: true }); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) heal("check"); });
+addEventListener("online", () => heal("check"));
+addEventListener("pageshow", (e) => { if (e.persisted) heal("check"); });
+
 // Sign-in windows ("Sign in with Google" and similar) need to be real pop-ups,
 // because they report back to the page that opened them.
 const SIGNIN_HOSTS = /(^|\.)(accounts\.google\.com|appleid\.apple\.com|login\.microsoftonline\.com|login\.live\.com|id\.twitch\.tv|auth0\.com|okta\.com)$/i;
@@ -74,11 +163,11 @@ function toUrl(text) {
   return searchUrl(text);
 }
 let toastTimer;
-function toast(text) {
+function toast(text, ms = 2600) {
   $("toast").textContent = text;
   $("toast").hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { $("toast").hidden = true; }, 2600);
+  toastTimer = setTimeout(() => { $("toast").hidden = true; }, ms);
 }
 // Reads the real address back out of a page running inside the engine.
 function decode(tab, href) {
@@ -173,11 +262,14 @@ function placeTabs() {
 }
 function select(tab) {
   if (split && tab !== split.a && tab !== split.b) split[current === split.b ? "b" : "a"] = tab;
+  // A page that's about to be hidden can't keep the focus, or the first click after coming back to it is lost.
+  if (document.activeElement?.tagName === "IFRAME") document.activeElement.blur();
   current = tab;
   for (const t of split ? [split.a, split.b] : [tab]) wakeTab(t);
   draw(true);
   tab.el.scrollIntoView({ block: "nearest", inline: "nearest" });
   if (!tab.url && !document.querySelector("dialog[open]")) $(set.showSearch ? "startaddress" : "address").focus();
+  else if (tab.url && tab.frame && !document.querySelector("dialog[open]") && document.activeElement !== $("address")) try { tab.frame.element.focus({ preventScroll: true }); } catch {}
 }
 // Tabs brought back from last time only load once you look at them.
 function wakeTab(tab) {
@@ -308,7 +400,11 @@ function makeFrame(tab) {
   const el = document.createElement("iframe");
   el.title = "Web page";
   el.allow = "fullscreen; autoplay; clipboard-write; encrypted-media; picture-in-picture; gamepad";
-  el.addEventListener("load", () => { tab.loading = false; watch(tab); shade(tab); draw(); });
+  el.addEventListener("load", () => {
+    tab.loading = false;
+    if (brokenFrame(el) && Date.now() - healedAt > 10_000) heal("page", { force: true });
+    watch(tab); shade(tab); draw();
+  });
   $("stage").append(el);
   const frame = (tab.frame = controller.createFrame(el));
   const { Tap, ScramjetHeaders } = $scramjet;
@@ -397,7 +493,8 @@ $("address").addEventListener("blur", () => document.body.classList.remove("show
 const INTERNAL = {
   "lookout://chat": { path: "/chat", title: "Chat", icon: "chat" }, "lookout://admin": { path: "/admin", title: "Admin", icon: "shield" },
   "lookout://youtube": { path: "/youtube", title: "YouTube", allow: "autoplay; fullscreen; encrypted-media; picture-in-picture; clipboard-write" },
-  "lookout://ai": { path: "/ai", title: "AI", icon: "spark" },
+  "lookout://ai": { path: "/ai", title: "AI", icon: "spark", allow: "microphone; clipboard-write" },
+  "lookout://mail": { path: "/mail", title: "Temp mail", icon: "mail" },
 };
 // ---------- the AI ----------
 // "Ask AI about this page" copies the text of the page you're on (or what you've selected) and
@@ -553,6 +650,18 @@ function watch(tab) {
     tab.entry.t = tab.title;
     Cloud.touch("profile", 6000);
   }
+  humanCheck(tab, url);
+}
+// Some sites check that a person is visiting ("Just a moment…", captchas). Everyone on Lookout
+// shares one server address, so these show up more often. Lookout explains once per site.
+const CHECK_TITLES = /^(just a moment|attention required|checking your browser|verifying you are human|verify you are human|one more step|please verify|are you a robot|security check|human verification|you've been blocked|blocked by network security)/i;
+const checkedHosts = new Set();
+function humanCheck(tab, url) {
+  if (tab !== current || !CHECK_TITLES.test(tab.title || "")) return;
+  const host = hostOf(url);
+  if (checkedHosts.has(host)) return;
+  checkedHosts.add(host);
+  toast(`${host} is checking that you're a person. If a check box or puzzle shows up, do it, then give the page a few seconds. Lookout shares one connection with everyone using it, so some sites check more often.`, 9000);
 }
 
 // ---------- dark pages and zoom ----------
@@ -630,7 +739,6 @@ function drawTabsToggle() {
   b.setAttribute("aria-pressed", String(hide));
   b.setAttribute("aria-label", hide ? `Show tabs (${tabs.length} open)` : "Hide tabs");
   b.title = (hide ? "Show tabs" : "Hide tabs") + ` (${keyFor("toggleTabs")})`;
-  if (hide) b.dataset.n = tabs.length > 99 ? "99+" : String(tabs.length); else delete b.dataset.n;
 }
 function draw(force) {
   if (!current) return;
@@ -771,7 +879,8 @@ const actions = {
     draw();
     toast(had ? "Removed from your start page" : "Added to your start page");
   },
-  history: () => openHistory(), settings: () => openSettings(), cloak: () => openCloak(), help: () => openShortcuts(), chat: () => (Cloud.me?.chat ? openChat() : toast("The chat isn't set up on this Lookout.")), youtube: () => openYouTube(), ai: () => openAI(), askPage: () => askAboutPage(),
+  history: () => openHistory(), settings: () => openSettings(), cloak: () => openCloak(), help: () => openShortcuts(), chat: () => (Cloud.me?.chat ? openChat() : toast("The chat isn't set up on this Lookout.")), youtube: () => openYouTube(), mail: () => openInternal("lookout://mail"), ai: () => openAI(), askPage: () => askAboutPage(),
+  reconnect: () => heal("manual", { force: true }),
   toggleTabs: () => { set.hideTabs = !set.hideTabs; drawTabsToggle(); toast(set.hideTabs ? `Tabs hidden. ${keyFor("toggleTabs")} or the tabs button brings them back.` : "Tabs showing"); },
   full: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()),
 };
@@ -950,6 +1059,7 @@ Sky.start($("sky"), { spot: [0.72, 0.38] });
   await engine.wait();
   await Cloud.startSites(engine);
   controller = engine;
+  workerBorn = (await askWorker(navigator.serviceWorker.controller || reg.active, 2000)) || "";
   for (const t of split ? [split.a, split.b] : [current]) wakeTab(t);
   if (set.startup === "page" && set.homePage && !current.url) visit(set.homePage);
   loadWeather();

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Temp mail</title>
+<link rel="icon" href="/icon.svg?v=__V__">
+<link rel="stylesheet" href="/mail.css?v=__V__">
+</head>
+<body>
+<header id="top">
+  <div class="addr">
+    <p class="label">Your temporary email address</p>
+    <div class="addrrow">
+      <output id="address">…</output>
+      <button type="button" id="copy" class="btn main" disabled>Copy</button>
+    </div>
+    <p class="hint" id="hint">Use it to sign up for things. Emails show up below by themselves.</p>
+  </div>
+  <div class="acts">
+    <label class="pick" id="pickwrap" hidden>Address <select id="pick" aria-label="Switch address"></select></label>
+    <button type="button" id="fresh" class="btn">New address</button>
+    <button type="button" id="drop" class="btn danger" disabled>Delete address</button>
+  </div>
+</header>
+<div id="warn">
+  <b>Only for things that don't matter.</b> This inbox is temporary: if you lose it or delete it, you can't get back into accounts made with it. Don't use it for anything important, like school, banking or your main accounts. Some sites don't accept temporary addresses.
+</div>
+<main id="main">
+  <section id="list" aria-label="Inbox">
+    <div class="listhead"><h2>Inbox</h2><span id="status" role="status"></span><button type="button" id="refresh" class="btn small">Refresh</button></div>
+    <ul id="msgs"></ul>
+    <p id="empty" class="empty">No emails yet. Waiting for new mail…</p>
+  </section>
+  <section id="view" aria-label="Email" hidden>
+    <div class="viewhead">
+      <button type="button" id="back" class="btn small">Back</button>
+      <div class="meta"><h2 id="vsubject"></h2><p id="vfrom"></p></div>
+      <button type="button" id="vdel" class="btn small danger">Delete</button>
+    </div>
+    <div id="codes"></div>
+    <iframe id="vbody" title="Email" sandbox="allow-same-origin"></iframe>
+  </section>
+  <section id="fail" hidden>
+    <h2>Can't reach the email service</h2>
+    <p id="failwhy">Some networks block temporary email services.</p>
+    <div class="acts"><button type="button" id="retry" class="btn main">Try again</button><button type="button" id="opensite" class="btn">Open mail.tm in a tab</button></div>
+  </section>
+</main>
+<footer>Temporary inboxes by <a href="https://mail.tm" id="credit">mail.tm</a>. Your address and its password are kept in this browser only.</footer>
+<script src="/mail.js?v=__V__"></script>
+</body>
+</html>

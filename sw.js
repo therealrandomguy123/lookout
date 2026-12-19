@@ -1,5 +1,9 @@
 importScripts("/controller/controller.sw.js");
 
+// Lookout checks now and then that this worker is still here and answering (see "staying connected" in app.js).
+const BORN = String(Date.now()) + Math.random().toString(36).slice(2, 6);
+addEventListener("message", (e) => { if (e.data && e.data.lookoutPing) e.ports?.[0]?.postMessage({ lookoutPong: BORN }); });
+
 // Cache the big static files (fonts, icon, styles) so repeat loads are instant
 // and use less of the host's bandwidth. Everything else is left untouched.
 const CACHE = "lookout-shell-v3";

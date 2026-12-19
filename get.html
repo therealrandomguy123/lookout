@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Calculator</title>
+<title>Quick Calculator</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='5' y='2' width='22' height='28' rx='4' fill='%235b6b7f'/%3E%3Crect x='8.5' y='5.5' width='15' height='6' rx='1.5' fill='%23dfe8f1'/%3E%3Cg fill='%23dfe8f1'%3E%3Ccircle cx='11' cy='16.5' r='1.7'/%3E%3Ccircle cx='16' cy='16.5' r='1.7'/%3E%3Ccircle cx='11' cy='21.5' r='1.7'/%3E%3Ccircle cx='16' cy='21.5' r='1.7'/%3E%3Ccircle cx='11' cy='26' r='1.7'/%3E%3Ccircle cx='16' cy='26' r='1.7'/%3E%3C/g%3E%3Crect x='19.5' y='14.8' width='3.6' height='13' rx='1.8' fill='%2394d0ff'/%3E%3C/svg%3E">
 <style>
 @font-face { font-family: Unbounded; src: url(/font-display.woff2?v=__V__) format("woff2"); font-weight: 200 900; font-display: swap; }
@@ -43,39 +43,108 @@ h1 { margin: 0; font: 500 clamp(2.6rem, 7.5vw, 5.2rem)/1.04 Unbounded, sans-seri
 .notes code { padding: .1rem .4rem; border-radius: 6px; background: rgb(0 0 0 / .35); color: var(--ink); font-size: .9em; }
 @media (max-width: 760px) { .steps { grid-template-columns: 1fr; margin-top: 3rem; } }
 
-/* ---------- the calculator in front ---------- */
-body.calcmode { background: #1c1f24; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; display: grid; place-items: center; min-height: 100vh; }
+/* ---------- Quick Calculator, in front ---------- */
+body.calcmode { background: #f3f5f8; color: #1d2530; font: 400 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 body.calcmode #sky, body.calcmode #real { display: none; }
-#calc { display: flex; gap: 10px; padding: 14px; border-radius: 18px; background: #262a31; border: 1px solid #343a43; box-shadow: 0 24px 60px rgb(0 0 0 / .45); color: #e9eef4; user-select: none; }
-body:not(.calcmode) #calc { display: none; }
-#calc .main { width: 280px; }
-#calc .sci { display: none; width: 216px; flex-direction: column; }
+body:not(.calcmode) #qc { display: none; }
+#qc { min-height: 100vh; display: flex; flex-direction: column; }
+#qc button { font: inherit; }
+.qc-head { display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap; padding: .8rem clamp(1rem, 4vw, 2.5rem); background: #fff; border-bottom: 1px solid #e3e7ed; }
+.qc-logo { display: inline-flex; align-items: center; gap: .55rem; font-weight: 700; font-size: 1.15rem; color: #1d2530; text-decoration: none; letter-spacing: -.01em; }
+.qc-logo svg { width: 1.9rem; height: 1.9rem; }
+.qc-tabs { display: flex; gap: .25rem; flex-wrap: wrap; }
+.qc-tabs button { padding: .5rem .9rem; border: 0; border-radius: 8px; background: none; color: #4b5767; font-weight: 550; cursor: pointer; }
+.qc-tabs button:hover { background: #f0f3f7; color: #1d2530; }
+.qc-tabs button[aria-selected="true"] { background: #e8effd; color: #1f56c9; }
+.qc-wrap { flex: 1; width: min(64rem, 100% - 2rem); margin: 0 auto; padding: 2rem 0 3rem; }
+.qc-wrap h1 { margin: 0 0 .2rem; font-size: 1.6rem; letter-spacing: -.02em; }
+.qc-sub { margin: 0 0 1.4rem; color: #5b6676; }
+.qc-grid { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; gap: 1.5rem; align-items: start; }
+.qc-card { background: #fff; border: 1px solid #e3e7ed; border-radius: 16px; box-shadow: 0 1px 2px rgb(20 30 50 / .05), 0 8px 24px rgb(20 30 50 / .06); }
+.qc-stage { padding: 1.2rem; display: flex; justify-content: center; }
+#calc { display: flex; gap: 12px; color: #1d2530; user-select: none; }
+#calc .main { width: 300px; }
+#calc .sci { display: none; width: 222px; flex-direction: column; }
 #calc.sci .sci { display: flex; }
-#calc .top { display: flex; align-items: center; justify-content: space-between; height: 28px; margin-bottom: 4px; font-size: 13px; color: #9aa6b4; }
-#calc .screen { padding: 10px 12px 14px; text-align: right; border-radius: 12px; background: #1a1d22; margin-bottom: 10px; }
-#calc .line { min-height: 18px; font-size: 14px; color: #8e99a6; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-#calc .value { font-size: 42px; font-weight: 300; line-height: 1.15; overflow: hidden; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#calc .top { display: flex; align-items: center; justify-content: space-between; height: 28px; margin-bottom: 4px; font-size: 13px; color: #6b7685; }
+#calc .screen { padding: 10px 14px 14px; text-align: right; border-radius: 12px; background: #f6f8fb; border: 1px solid #e6eaf0; margin-bottom: 10px; }
+#calc .line { min-height: 18px; font-size: 14px; color: #7b8695; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#calc .value { font-size: 42px; font-weight: 400; line-height: 1.15; overflow: hidden; white-space: nowrap; font-variant-numeric: tabular-nums; }
 #calc .keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 #calc .sci .keys { grid-template-columns: repeat(3, 1fr); margin-top: auto; }
-#calc button { height: 54px; border: 0; border-radius: 12px; background: #353b44; color: #e9eef4; font: 450 20px system-ui, sans-serif; cursor: pointer; }
-#calc .sci button { font-size: 16px; background: #2e333b; }
-#calc button:hover { filter: brightness(1.15); }
-#calc button:active { filter: brightness(.9); }
-#calc button.fn { background: #444b56; }
-#calc button.op { background: #3d5a80; }
-#calc button.eq { background: #4f9cf0; color: #0b1622; font-weight: 600; }
+#calc button { height: 54px; border: 1px solid #e3e7ed; border-radius: 12px; background: #fff; color: #1d2530; font: 450 20px system-ui, sans-serif; cursor: pointer; box-shadow: 0 1px 1px rgb(20 30 50 / .04); }
+#calc .sci button { font-size: 16px; background: #f6f8fb; }
+#calc button:hover { background: #f0f3f7; }
+#calc button:active { background: #e6eaf0; }
+#calc button.fn { background: #eef1f5; }
+#calc button.op { background: #e8effd; color: #1f56c9; border-color: #d6e2fb; }
+#calc button.eq { background: #2563eb; color: #fff; font-weight: 600; border-color: #2563eb; }
+#calc button.eq:hover { background: #1f56c9; }
 #calc button.zero { grid-column: span 2; }
-#calc .sci .switch { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 2px; background: none; border: 0; color: #c7d0da; font: 500 13px system-ui, sans-serif; cursor: pointer; }
-#calc .switch i { position: relative; width: 34px; height: 20px; border-radius: 10px; background: #4a515c; transition: background .15s; }
-#calc .switch i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #e9eef4; transition: transform .15s; }
-#calc .switch[aria-checked="true"] i { background: #4f9cf0; }
+#calc .sci .switch { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 2px; background: none; border: 0; box-shadow: none; color: #3b4655; font: 500 13px system-ui, sans-serif; cursor: pointer; }
+#calc .sci .switch:hover { background: none; }
+#calc .switch i { position: relative; width: 34px; height: 20px; border-radius: 10px; background: #c9d0da; transition: background .15s; }
+#calc .switch i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform .15s; }
+#calc .switch[aria-checked="true"] i { background: #2563eb; }
 #calc .switch[aria-checked="true"] i::after { transform: translateX(14px); }
 #calc .sci .top { justify-content: flex-start; }
-@media (max-width: 560px) { #calc { flex-direction: column; } #calc .sci { width: 280px; } }
+.qc-tool { padding: 1.4rem; display: grid; gap: 1rem; }
+.qc-tool h2 { margin: 0; font-size: 1.05rem; }
+.qc-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; color: #3b4655; }
+.qc-row input, .qc-row select { height: 2.5rem; padding: 0 .7rem; border: 1px solid #d5dbe3; border-radius: 8px; background: #fff; color: #1d2530; font: inherit; min-width: 0; }
+.qc-row input { width: 8rem; }
+.qc-out { font-weight: 700; color: #1f56c9; min-width: 5rem; }
+.qc-hist { padding: 1rem 1.1rem; }
+.qc-hist header { display: flex; align-items: center; justify-content: space-between; margin-bottom: .4rem; }
+.qc-hist h2 { margin: 0; font-size: 1rem; }
+.qc-hist header button { border: 0; background: none; color: #1f56c9; cursor: pointer; padding: .2rem .4rem; border-radius: 6px; }
+.qc-hist header button:hover { background: #e8effd; }
+#hist { list-style: none; margin: 0; padding: 0; max-height: 22rem; overflow: auto; }
+#hist li button { width: 100%; text-align: right; padding: .45rem .5rem; border: 0; border-radius: 8px; background: none; cursor: pointer; color: #1d2530; }
+#hist li button:hover { background: #f0f3f7; }
+#hist small { display: block; color: #7b8695; font-size: .8rem; }
+#hist b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.qc-empty { color: #7b8695; font-size: .9rem; margin: .4rem 0; }
+.qc-info { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-top: 2rem; }
+.qc-info section { padding: 1rem 1.1rem; }
+.qc-info h2 { margin: 0 0 .3rem; font-size: .98rem; }
+.qc-info p { margin: 0; color: #5b6676; font-size: .92rem; }
+.qc-info kbd { padding: .05rem .35rem; border: 1px solid #d5dbe3; border-bottom-width: 2px; border-radius: 5px; background: #f6f8fb; font: .82rem ui-monospace, monospace; }
+.qc-foot { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: center; padding: 1.2rem; border-top: 1px solid #e3e7ed; background: #fff; color: #6b7685; font-size: .88rem; }
+.qc-foot button { border: 0; background: none; color: #4b5767; cursor: pointer; padding: 0; text-decoration: underline; text-underline-offset: 2px; }
+#qcdlg { max-width: 28rem; border: 1px solid #e3e7ed; border-radius: 14px; padding: 1.3rem 1.4rem; color: #1d2530; box-shadow: 0 20px 60px rgb(20 30 50 / .2); }
+#qcdlg::backdrop { background: rgb(20 30 50 / .35); }
+#qcdlg h2 { margin: 0 0 .5rem; font-size: 1.1rem; }
+#qcdlg p { margin: 0 0 1rem; color: #4b5767; }
+#qcdlg button { padding: .5rem 1rem; border: 0; border-radius: 8px; background: #2563eb; color: #fff; font-weight: 600; cursor: pointer; }
+#qc [hidden] { display: none !important; }
+#qc header { padding: 0; gap: 0; }
+#qc .qc-head { padding: .8rem clamp(1rem, 4vw, 2.5rem); gap: 1.5rem; }
+#qc .qc-head nav { margin-left: auto; }
+#qc .qc-hist header { display: flex; align-items: center; justify-content: space-between; margin-bottom: .4rem; }
+#qc h1 { max-width: none; margin: 0 0 .2rem; font: 700 1.6rem/1.25 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; letter-spacing: -.02em; background: none; color: #1d2530; filter: none; -webkit-text-fill-color: currentColor; }
+@media (max-width: 860px) { .qc-grid { grid-template-columns: 1fr; } .qc-info { grid-template-columns: 1fr; } }
+@media (max-width: 600px) { #calc { flex-direction: column; width: 100%; max-width: 320px; } #calc .sci, #calc .main { width: 100%; } .qc-stage { padding: .8rem; } #qc .qc-head nav { margin-left: 0; } }
 </style>
 </head>
 <body class="calcmode">
-<div id="calc" role="application" aria-label="Calculator">
+<div id="qc">
+  <header class="qc-head">
+    <a class="qc-logo" href="/" aria-label="Quick Calculator home"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="5" y="2" width="22" height="28" rx="5" fill="#2563eb"/><rect x="8.5" y="5.5" width="15" height="6" rx="1.5" fill="#dfe9ff"/><g fill="#dfe9ff"><circle cx="11" cy="16.5" r="1.7"/><circle cx="16" cy="16.5" r="1.7"/><circle cx="11" cy="21.5" r="1.7"/><circle cx="16" cy="21.5" r="1.7"/><circle cx="11" cy="26" r="1.7"/><circle cx="16" cy="26" r="1.7"/></g><rect x="19.5" y="14.8" width="3.6" height="13" rx="1.8" fill="#9cc0ff"/></svg>Quick Calculator</a>
+    <nav class="qc-tabs" role="tablist" aria-label="Calculators">
+      <button type="button" role="tab" data-tab="std" aria-selected="true">Standard</button>
+      <button type="button" role="tab" data-tab="sci" aria-selected="false">Scientific</button>
+      <button type="button" role="tab" data-tab="pct" aria-selected="false">Percentage</button>
+      <button type="button" role="tab" data-tab="conv" aria-selected="false">Unit converter</button>
+    </nav>
+  </header>
+  <div class="qc-wrap">
+    <h1 id="qctitle">Online calculator</h1>
+    <p class="qc-sub" id="qcsub">Free, fast, and works with your keyboard.</p>
+    <div class="qc-grid">
+      <div>
+        <div class="qc-card qc-stage" id="calcstage">
+          <div id="calc" role="application" aria-label="Calculator">
   <div class="sci">
     <div class="top"><button type="button" class="switch" id="deg" role="switch" aria-checked="false"><i></i>Degrees</button></div>
     <div class="keys">
@@ -96,6 +165,34 @@ body:not(.calcmode) #calc { display: none; }
       <button type="button" class="zero" data-d="0">0</button><button type="button" data-d=".">.</button><button type="button" class="eq" data-k="eq">=</button>
     </div>
   </div>
+</div>
+        </div>
+        <div class="qc-card qc-tool" id="pcttool" hidden>
+          <h2>Percentages</h2>
+          <div class="qc-row">What is <input id="p1a" type="number" inputmode="decimal" aria-label="Percent"> % of <input id="p1b" type="number" inputmode="decimal" aria-label="Number"> ? <span class="qc-out" id="p1o"></span></div>
+          <div class="qc-row"><input id="p2a" type="number" inputmode="decimal" aria-label="Part"> is what % of <input id="p2b" type="number" inputmode="decimal" aria-label="Whole"> ? <span class="qc-out" id="p2o"></span></div>
+          <div class="qc-row">Change from <input id="p3a" type="number" inputmode="decimal" aria-label="From"> to <input id="p3b" type="number" inputmode="decimal" aria-label="To"> <span class="qc-out" id="p3o"></span></div>
+        </div>
+        <div class="qc-card qc-tool" id="convtool" hidden>
+          <h2>Unit converter</h2>
+          <div class="qc-row"><select id="ckind" aria-label="What to convert"></select></div>
+          <div class="qc-row"><input id="cin" type="number" inputmode="decimal" value="1" aria-label="Amount"><select id="cfrom" aria-label="From unit"></select> = <span class="qc-out" id="cout"></span><select id="cto" aria-label="To unit"></select></div>
+        </div>
+      </div>
+      <aside class="qc-card qc-hist" aria-label="History">
+        <header><h2>History</h2><button type="button" id="clearhist">Clear</button></header>
+        <ol id="hist"></ol>
+        <p class="qc-empty" id="histempty">Your answers show up here. Click one to use it again.</p>
+      </aside>
+    </div>
+    <div class="qc-info">
+      <section class="qc-card"><h2>Keyboard shortcuts</h2><p>Type numbers and <kbd>+</kbd> <kbd>−</kbd> <kbd>*</kbd> <kbd>/</kbd>, press <kbd>Enter</kbd> for the answer, <kbd>Backspace</kbd> to fix a digit and <kbd>Esc</kbd> to clear. <kbd>Ctrl</kbd>+<kbd>E</kbd> switches to scientific.</p></section>
+      <section class="qc-card"><h2>Degrees or radians</h2><p>Trig buttons use radians. Turn on Degrees in the scientific calculator to work in degrees, like most school problems.</p></section>
+      <section class="qc-card"><h2>Your history stays here</h2><p>Answers are saved in this browser only, so they're there next time. Press Clear to remove them.</p></section>
+    </div>
+  </div>
+  <footer class="qc-foot"><span>© 2026 Quick Calculator</span><button type="button" data-about="about">About</button><button type="button" data-about="privacy">Privacy</button></footer>
+  <dialog id="qcdlg"><h2 id="qcdt"></h2><p id="qcdp"></p><form method="dialog"><button>Close</button></form></dialog>
 </div>
 <div id="real">
 <canvas id="sky" aria-hidden="true"></canvas>
@@ -174,6 +271,7 @@ body:not(.calcmode) #calc { display: none; }
     const r = math(acc, op, b);
     line = `${fmt(String(acc))} ${SYM[op]} ${fmt(String(b))} =`;
     cur = Number.isFinite(r) ? String(r) : "Error"; acc = null; op = null; fresh = true;
+    remember(line, cur);
   }
   function key(k) {
     if (k === "c") { cur = "0"; acc = null; op = null; fresh = true; line = ""; secret(null); }
@@ -188,12 +286,109 @@ body:not(.calcmode) #calc { display: none; }
     const x = num(), r = FN[f](x);
     line = f === "sq" ? `sqr(${fmt(String(x))})` : f === "inv" ? `1/(${fmt(String(x))})` : `${NAME[f]}(${fmt(String(x))})`;
     cur = Number.isFinite(r) ? String(Math.abs(r) < 1e-12 ? 0 : r) : "Error"; fresh = true;
+    remember(line + " =", cur);
   }
   function setSci(on) {
     calc.classList.toggle("sci", on);
     $("mode").textContent = on ? "Scientific" : "Standard";
     typed = on && $("deg").getAttribute("aria-checked") === "true" ? "" : null;
+    markTab(on ? "sci" : "std");
   }
+
+  // ---------- history, saved in this browser ----------
+  const HKEY = "qc-history";
+  let hist = [];
+  try { hist = JSON.parse(localStorage.getItem(HKEY) || "[]").slice(0, 50); } catch {}
+  function remember(expr, result) {
+    if (result === "Error") return;
+    hist.unshift({ expr, result });
+    hist = hist.slice(0, 50);
+    try { localStorage.setItem(HKEY, JSON.stringify(hist)); } catch {}
+    drawHist();
+  }
+  function drawHist() {
+    const list = $("hist");
+    list.replaceChildren(...hist.map((h) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.innerHTML = "<small></small><b></b>";
+      b.firstChild.textContent = h.expr;
+      b.lastChild.textContent = fmt(h.result);
+      b.onclick = () => { if ($("calcstage").hidden) showTab("std"); cur = h.result; fresh = true; line = ""; secret(null); show(); };
+      const li = document.createElement("li");
+      li.append(b);
+      return li;
+    }));
+    $("histempty").hidden = hist.length > 0;
+    $("clearhist").hidden = !hist.length;
+  }
+  $("clearhist").onclick = () => { hist = []; try { localStorage.removeItem(HKEY); } catch {} drawHist(); };
+  drawHist();
+
+  // ---------- tabs ----------
+  const TITLES = {
+    std: ["Online calculator", "Free, fast, and works with your keyboard."],
+    sci: ["Scientific calculator", "Trig, logs, powers and factorials. Switch on Degrees for degree mode."],
+    pct: ["Percentage calculator", "Answers update as you type."],
+    conv: ["Unit converter", "Length, weight, temperature, volume and speed."],
+  };
+  function markTab(t) {
+    for (const b of document.querySelectorAll(".qc-tabs [data-tab]")) b.setAttribute("aria-selected", String(b.dataset.tab === t));
+    $("qctitle").textContent = TITLES[t][0];
+    $("qcsub").textContent = TITLES[t][1];
+  }
+  function showTab(t) {
+    $("calcstage").hidden = t === "pct" || t === "conv";
+    $("pcttool").hidden = t !== "pct";
+    $("convtool").hidden = t !== "conv";
+    if (t === "std" || t === "sci") { if (calc.classList.contains("sci") !== (t === "sci")) setSci(t === "sci"); else markTab(t); }
+    else { markTab(t); secret(null); }
+  }
+  for (const b of document.querySelectorAll(".qc-tabs [data-tab]")) b.onclick = () => showTab(b.dataset.tab);
+
+  // ---------- percentages ----------
+  const nice = (n) => Number.isFinite(n) ? String(Number(n.toPrecision(10))) : "";
+  const val = (id) => $(id).value === "" ? NaN : Number($(id).value);
+  function drawPct() {
+    $("p1o").textContent = nice(val("p1a") / 100 * val("p1b"));
+    const p2 = val("p2a") / val("p2b") * 100; $("p2o").textContent = nice(p2) && nice(p2) + "%";
+    const p3 = (val("p3b") - val("p3a")) / Math.abs(val("p3a")) * 100;
+    $("p3o").textContent = nice(p3) && (p3 >= 0 ? "+" : "") + nice(p3) + "%" + (p3 >= 0 ? " increase" : " decrease");
+  }
+  for (const id of ["p1a", "p1b", "p2a", "p2b", "p3a", "p3b"]) $(id).addEventListener("input", drawPct);
+
+  // ---------- unit converter ----------
+  const UNITS = {
+    Length: { meters: 1, kilometers: 1000, centimeters: 0.01, millimeters: 0.001, miles: 1609.344, yards: 0.9144, feet: 0.3048, inches: 0.0254 },
+    Weight: { kilograms: 1, grams: 0.001, pounds: 0.45359237, ounces: 0.028349523125, "metric tons": 1000 },
+    Volume: { liters: 1, milliliters: 0.001, gallons: 3.785411784, quarts: 0.946352946, cups: 0.2365882365, "fluid ounces": 0.0295735295625 },
+    Speed: { "meters per second": 1, "km per hour": 1 / 3.6, "miles per hour": 0.44704, knots: 0.514444 },
+    Temperature: { Celsius: "c", Fahrenheit: "f", Kelvin: "k" },
+  };
+  const toC = (v, u) => u === "c" ? v : u === "f" ? (v - 32) * 5 / 9 : v - 273.15;
+  const fromC = (v, u) => u === "c" ? v : u === "f" ? v * 9 / 5 + 32 : v + 273.15;
+  const opts = (sel, names, pick) => { sel.replaceChildren(...names.map((n) => new Option(n, n))); sel.value = pick; };
+  function setKind() {
+    const names = Object.keys(UNITS[$("ckind").value]);
+    opts($("cfrom"), names, names[0]); opts($("cto"), names, names[1]);
+    drawConv();
+  }
+  function drawConv() {
+    const kind = UNITS[$("ckind").value], v = Number($("cin").value), a = kind[$("cfrom").value], b = kind[$("cto").value];
+    const r = typeof a === "string" ? fromC(toC(v, a), b) : v * a / b;
+    $("cout").textContent = $("cin").value === "" ? "" : nice(r);
+  }
+  opts($("ckind"), Object.keys(UNITS), "Length");
+  $("ckind").onchange = setKind;
+  for (const id of ["cin", "cfrom", "cto"]) $(id).addEventListener("input", drawConv);
+  setKind();
+
+  // ---------- about and privacy ----------
+  const ABOUT = {
+    about: ["About Quick Calculator", "A simple calculator for everyday math and homework: standard and scientific modes, percentages and unit conversions. No sign-up, no ads."],
+    privacy: ["Privacy", "Everything you type stays in your browser. Your history is saved on this device only, and Clear removes it. We don't use tracking cookies."],
+  };
+  for (const b of document.querySelectorAll("[data-about]")) b.onclick = () => { const [t, p] = ABOUT[b.dataset.about]; $("qcdt").textContent = t; $("qcdp").textContent = p; $("qcdlg").showModal(); };
   calc.addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b) return;
@@ -209,11 +404,13 @@ body:not(.calcmode) #calc { display: none; }
   });
   document.addEventListener("keydown", (e) => {
     if (!document.body.classList.contains("calcmode")) return;
+    if (e.target.closest?.("input, select, textarea, dialog")) return;
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "e") {
       e.preventDefault();
-      setSci(!calc.classList.contains("sci"));
+      showTab(calc.classList.contains("sci") && !$("calcstage").hidden ? "std" : "sci");
       return;
     }
+    if ($("calcstage").hidden) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key;
     if (/^[0-9.]$/.test(k)) digit(k);

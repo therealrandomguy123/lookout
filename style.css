@@ -100,7 +100,6 @@ select option { background: rgb(var(--glass)); }
 .notabs, .side.notabs { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
 #tabsbtn { position: relative; }
 #tabsbtn[aria-pressed="true"] { color: var(--accent); }
-#tabsbtn[data-n]::after { content: attr(data-n); position: absolute; right: -.1rem; top: -.1rem; min-width: 1.05rem; height: 1.05rem; padding: 0 .25rem; box-sizing: border-box; border-radius: 999px; background: var(--grad); color: var(--on-accent); font: 700 .66rem/1.05rem Onest, system-ui, sans-serif; text-align: center; }
 
 #stage { position: relative; min-height: 0; overflow: hidden; }
 #stage iframe { position: absolute; top: 0; left: var(--l); width: calc(var(--w) / var(--z)); height: calc(100% / var(--z)); transform: scale(var(--z)); transform-origin: 0 0; border: 0; background: #fff; }
@@ -611,3 +610,8 @@ body.apptab:not(.showaddr) #address { visibility: hidden; }
 .awake .dot { width: .6rem; height: .6rem; border-radius: 50%; background: rgb(255 255 255 / .25); flex: none; }
 .awake .dot.good { background: #4ade80; }
 .awake .dot.bad { background: #f87171; }
+/* reconnecting */
+#linkbar { position: fixed; top: .7rem; left: 50%; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: .8rem; padding: .55rem .6rem .55rem 1.1rem; border-radius: 999px; background: rgb(var(--glass) / .96); border: 1px solid rgb(from var(--accent) r g b / .5); box-shadow: 0 10px 40px rgb(0 0 0 / .5); color: var(--ink); font-weight: 600; font-size: .92rem; }
+#linkbar[hidden] { display: none; }
+#linkbar::before { content: ""; width: .9rem; height: .9rem; border-radius: 50%; border: 2px solid rgb(255 255 255 / .2); border-top-color: var(--accent); animation: spin 1s linear infinite; }
+#linkbtn { height: 2rem; padding: 0 .9rem; border: 0; border-radius: 999px; background: var(--grad); color: var(--on-accent); font-weight: 650; cursor: pointer; }
