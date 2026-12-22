@@ -161,7 +161,7 @@ Press the mask button next to your name at the bottom-left of the chat. In chann
 
 ## A backup launcher
 
-`launch.html` and `launch-public.html` are files you can keep on your computer and double-click, as another way in if the normal link ever gives you trouble. They check that Lookout is answering first and wait while it wakes up. If the address is wrong or the site is down, they say so and let you type the right address, which they remember. The easiest way to get one with the right address already in it is **Settings → Download launcher** inside Lookout.
+`launch.html` and `launch-public.html` (and the file from **Settings → Download launcher**) are files you can keep on your computer and double-click. Lookout runs right inside the file: no blank tab needed. The file checks that Lookout is answering first and waits while it wakes up. If the address is wrong or the site is down, it says so and lets you type the right address, which it remembers. Some browsers (Brave with Shields up, or ones set to block cookies from other sites) won't let Lookout keep you signed in inside a file. Then Lookout says so and offers its blank-tab launcher, which always works.
 
 ## Run it on your own computer
 
@@ -237,9 +237,6 @@ Everything comes from YouTube's official API, and videos play in YouTube's offic
 - **Look it up:** looks facts up on Wikipedia (free and official) before answering, and lists the sources.
 - Talk instead of typing (where the browser allows the microphone), and **Read aloud**.
 - Long chats are trimmed to fit the free plans' per-minute limits.
-
-### Temp mail
-`lookout://mail` (the **Temp mail** button, or Alt+M) gives a throwaway email address for signing up to things without your own. New mail shows up by itself, codes are easy to copy, emails show with scripts off, and their links open in a Lookout tab. It uses mail.tm's free API straight from each person's browser (mail.tm's rules ask that it isn't passed through another server, and that they're credited). Addresses are kept in that browser only. They're temporary: losing one means losing the accounts made with it. Some networks block temporary email; then it offers to open mail.tm in a tab.
 
 ### Staying connected
 If something removes Lookout's background worker, stops it, or cuts the connection (Wi-Fi drops, the computer sleeps, another program closes tabs), Lookout notices and reconnects by itself, then reloads your tabs. If the server can't be reached it says so and keeps trying. **Settings → Browsing → Reconnect Lookout** or **Alt+Shift+R** does it by hand.

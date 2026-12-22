@@ -156,7 +156,7 @@ const isHttps = (req) => {
 // When a site has moved to a new host, MOVED_TO sends every visit there, so old links and launchers keep working.
 const MOVED_TO = (() => { try { return process.env.MOVED_TO ? new URL(process.env.MOVED_TO).origin : ""; } catch { return ""; } })();
 const cookie = (req, value, maxAge) =>
-  `session=${value}; Path=/; HttpOnly; Max-Age=${maxAge}; ${isHttps(req) ? "SameSite=None; Secure" : "SameSite=Lax"}`;
+  `session=${value}; Path=/; HttpOnly; Max-Age=${maxAge}; ${isHttps(req) || process.env.COOKIE_SECURE ? "SameSite=None; Secure" : "SameSite=Lax"}`;
 function startSession(req, res, user) {
   known.set(user.id, { username: user.username, session_version: user.session_version });
   const seconds = STAY_SIGNED_IN_DAYS * 86400;
@@ -215,7 +215,7 @@ const publicFiles = {
   "/go": local("blank.html"), "/get": local("get.html"),
 };
 const privateFiles = {
-  "/data.js": local("data.js"), "/app.js": local("app.js"), "/chat.js": local("chat.js"), "/chat.css": local("chat.css"), "/youtube.js": local("youtube.js"), "/youtube.css": local("youtube.css"), "/ai.js": local("ai.js"), "/ai.css": local("ai.css"), "/mail.js": local("mail.js"), "/mail.css": local("mail.css"), "/home.js": local("home.js"), "/panels.js": local("panels.js"),
+  "/data.js": local("data.js"), "/app.js": local("app.js"), "/chat.js": local("chat.js"), "/chat.css": local("chat.css"), "/youtube.js": local("youtube.js"), "/youtube.css": local("youtube.css"), "/ai.js": local("ai.js"), "/ai.css": local("ai.css"), "/home.js": local("home.js"), "/panels.js": local("panels.js"),
   "/sw.js": local("sw.js"),
   "/scramjet/scramjet.js": engine("scramjet", "scramjet.js"),
   "/scramjet/scramjet.wasm": engine("scramjet", "scramjet.wasm"),
@@ -235,7 +235,7 @@ const privateFiles = {
 const assets = new Map();
 const TEMPLATED = new Set([".html", ".css"]);
 const COMPRESS = new Set([".html", ".css", ".js", ".svg", ".wasm"]);
-const allFiles = [...new Set([...Object.values(publicFiles), ...Object.values(privateFiles), local("index.html"), local("login.html"), local("admin.html"), local("admin.js"), local("chat.html"), local("youtube.html"), local("ai.html"), local("mail.html")])];
+const allFiles = [...new Set([...Object.values(publicFiles), ...Object.values(privateFiles), local("index.html"), local("login.html"), local("admin.html"), local("admin.js"), local("chat.html"), local("youtube.html"), local("ai.html")])];
 export const BUILD = (() => {
   const h = crypto.createHash("sha1");
   for (const f of allFiles.sort()) h.update(fs.readFileSync(f));
@@ -1210,10 +1210,13 @@ function sendLauncher(req, res, kind = "open") {
   else if (kind === "priority") { origin = baseOf(prioritySite()); [name, key] = ["Lookout Priority", "lookout-launch-url-priority"]; }
   else { origin = (ROOMY && baseOf(FRIENDS_SITE)) || here; [name, key] = OPEN_LAUNCHER; }
   if (!origin) return res.writeHead(404, { "Content-Type": "text/plain" }).end("No launcher here.");
-  const body = launcherTemplate.replaceAll("__URL__", origin).replaceAll("__KEY__", key).replaceAll("__NAME__", name);
+  // Two kinds of file: Lookout itself, which runs right inside the file, and the Launcher, which opens
+  // Lookout in a blank tab (for browsers that won't keep you signed in inside a file).
+  const blank = new URL(req.url, "http://x").searchParams.get("style") === "blank";
+  const body = launcherTemplate.replaceAll("__URL__", origin).replaceAll("__KEY__", key).replaceAll("__NAME__", name).replaceAll("__START__", blank ? "go" : "");
   res.writeHead(200, {
     "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
-    "Content-Disposition": `attachment; filename="${name}.html"`,
+    "Content-Disposition": `attachment; filename="${name}${blank ? " Launcher" : ""}.html"`,
   });
   res.end(req.method === "HEAD" ? undefined : body);
 }
@@ -1259,11 +1262,10 @@ async function handle(req, res) {
     if (!PRIVATE || !me || !isOwner(me.username)) return res.writeHead(404, { "Content-Type": "text/plain" }).end("Nothing here.");
     return sendFile(req, res, local(url.pathname === "/admin" ? "admin.html" : "admin.js"), true);
   }
-  if (!me && (url.pathname === "/chat" || url.pathname === "/youtube" || url.pathname === "/ai" || url.pathname === "/mail")) return res.writeHead(302, { Location: "/" }).end();
+  if (!me && (url.pathname === "/chat" || url.pathname === "/youtube" || url.pathname === "/ai")) return res.writeHead(302, { Location: "/" }).end();
   if (!me) return res.writeHead(401, { "Content-Type": "text/plain" }).end("Sign in first.");
   if (url.pathname === "/youtube") return sendFile(req, res, local("youtube.html"), true);
   if (url.pathname === "/ai") return sendFile(req, res, local("ai.html"), true);
-  if (url.pathname === "/mail") return sendFile(req, res, local("mail.html"), true);
   if (url.pathname === "/download/launcher/own") return sendLauncher(req, res, "own");
   if (url.pathname === "/download/launcher/priority") {
     if (ROOMY || !(await hasPriority(me.id))) return res.writeHead(404, { "Content-Type": "text/plain" }).end("Nothing here.");

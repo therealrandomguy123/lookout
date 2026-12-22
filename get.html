@@ -29,6 +29,7 @@ h1 { margin: 0; font: 500 clamp(2.6rem, 7.5vw, 5.2rem)/1.04 Unbounded, sans-seri
 .ctas { display: flex; flex-wrap: wrap; gap: .8rem; align-items: center; }
 .big { display: inline-flex; align-items: center; gap: .7rem; height: 3.8rem; padding: 0 1.8rem 0 1.4rem; border-radius: 18px; background: var(--grad); color: var(--on); font-weight: 700; font-size: 1.1rem; text-decoration: none; box-shadow: 0 0 0 6px rgb(169 123 255 / .12), 0 20px 50px rgb(169 90 255 / .4); transition: transform .15s ease, filter .15s ease; }
 .big:hover { transform: translateY(-2px); filter: brightness(1.07); }
+.big.alt { background: rgb(36 20 74 / .7); color: var(--ink, #f1ebff); border: 1px solid rgb(255 255 255 / .18); box-shadow: none; font-size: 1rem; }
 .big svg { width: 1.4rem; height: 1.4rem; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .quiet { padding: .9rem 1.2rem; border-radius: 14px; color: var(--ink); font-weight: 550; text-decoration: none; }
 .quiet:hover { background: rgb(255 255 255 / .07); }
@@ -201,19 +202,20 @@ body:not(.calcmode) #qc { display: none; }
   <h1 id="title">A browser that lives in a tab.</h1>
   <p class="lead" id="lead">Download the launcher, make a free account, and Lookout opens in a blank tab whenever you want it. Your settings and sites follow your account.</p>
   <div class="ctas">
-    <a class="big" id="download" href="/download/launcher" download><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/></svg>Download the launcher</a>
+    <a class="big" id="download" href="/download/launcher" download><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/></svg>Download Lookout</a>
+    <a class="big alt" id="download2" href="/download/launcher?style=blank" download><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 9h17"/></svg>Download the launcher</a>
   </div>
-  <p class="file" id="file">A small file called Lookout.html. No install needed.</p>
+  <p class="file" id="file"><b>Lookout.html</b> runs Lookout right inside the file. <b>Lookout Launcher.html</b> opens it in a blank tab instead, for browsers that won't keep you signed in inside a file. Small files, no install needed.</p>
   <ol class="steps">
-    <li><h2>Download the launcher</h2><p>Press the button above. The file goes to your Downloads folder.</p></li>
-    <li><h2>Open the file</h2><p>Double-click it. Lookout starts inside a blank tab, so the address stays hidden.</p></li>
+    <li><h2>Download Lookout</h2><p>Press Download Lookout. The file goes to your Downloads folder.</p></li>
+    <li><h2>Open the file</h2><p>Double-click it and Lookout runs right inside it. If it says it can't keep you signed in, use the launcher instead: it opens Lookout in a blank tab.</p></li>
     <li><h2 id="step3">Make an account</h2><p id="step3text">Pick a username and password. That's it, you're in.</p></li>
   </ol>
   <div class="notes">
     <p><b>On a Chromebook?</b> Open the Files app, go to Downloads, and click <code>Lookout.html</code>.</p>
     <p><b>Lookout slow to start?</b> If nobody's used it for a while, the first visit can take up to a minute while it wakes up.</p>
     <p id="watched" hidden><b>Good to know:</b> the owner can see the names of the websites each account visits (like youtube.com), not the pages or what you type. They're kept for 7 days.</p>
-    <p><b>Launcher won't open?</b> Open the downloaded <code>Lookout.html</code> file itself from your Downloads folder, then wait up to a minute for it to wake up.</p>
+    <p><b>File won't open?</b> Open the downloaded file itself from your Downloads folder, then wait up to a minute for it to wake up.</p>
   </div>
 </main>
 </div>

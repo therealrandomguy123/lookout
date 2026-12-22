@@ -2,6 +2,7 @@
 const $ = (id) => document.getElementById(id);
 Sky.start($("sky"));
 let signingUp = false;
+let stuckNote = ""; // why signing in didn't stick, when Lookout runs inside a file
 let inviteMode = false;
 let watched = false;
 // An invite link looks like https://your-lookout/?invite=CODE
@@ -20,7 +21,7 @@ function show(up) {
   $("password").autocomplete = up ? "new-password" : "current-password";
   $("enter").textContent = up ? "Sign up" : "Sign in";
   $("swap").textContent = up ? "I already have an account" : "Make an account";
-  $("problem").textContent = "";
+  $("problem").textContent = stuckNote;
   $("door").hidden = false;
   $("username").focus();
 }
@@ -40,6 +41,7 @@ $("door").onsubmit = async (e) => {
     await (signingUp ? Vault.signUp(username, password, $("invite").value.trim()) : Vault.signIn(username, password));
     // Opened from an invite link in a normal tab: Lookout only runs from the launcher, so show the download page.
     if (location.pathname === "/" && window.top === window.self) { try { sessionStorage.setItem("lookout-get", "1"); } catch {} }
+    try { sessionStorage.setItem("lookout-signed-in-at", String(Date.now())); } catch {}
     location.replace(location.pathname);
   } catch (err) {
     problem(err.message);
@@ -47,6 +49,29 @@ $("door").onsubmit = async (e) => {
     $("enter").textContent = signingUp ? "Sign up" : "Sign in";
   }
 };
+
+// Running inside a launcher file (or another site's page): some browsers, like Brave with Shields up,
+// won't let Lookout keep you signed in there. If a sign-in just didn't stick, say so and offer the
+// blank-tab launcher, where it always works.
+const inForeignFrame = (() => { if (window.top === window.self) return false; try { return !window.top.location.href; } catch { return true; } })();
+function offerBlankTab(why) {
+  stuckNote = why;
+  $("problem").textContent = why;
+  if (document.getElementById("useblank")) return;
+  const b = document.createElement("button");
+  b.type = "button"; b.id = "useblank"; b.className = "main"; b.style.marginTop = ".6rem"; b.textContent = "Use the blank-tab launcher";
+  b.onclick = () => location.assign("/go");
+  $("problem").after(b);
+}
+if (inForeignFrame) {
+  let at = 0;
+  try { at = Number(sessionStorage.getItem("lookout-signed-in-at")) || 0; sessionStorage.removeItem("lookout-signed-in-at"); } catch {}
+  if (Date.now() - at < 30_000) {
+    // Chrome and some others can allow it after you ask once.
+    if (document.requestStorageAccess) document.requestStorageAccess().then(() => location.reload(), () => {});
+    queueMicrotask(() => offerBlankTab("This browser won't let Lookout keep you signed in inside this file. Use the blank-tab launcher instead, or allow cookies for Lookout in your browser's settings (in Brave, lower Shields for this site)."));
+  }
+}
 
 (async () => {
   if (!globalThis.crypto?.subtle) {

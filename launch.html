@@ -24,9 +24,10 @@
 </style>
 </head>
 <body>
-<!-- Lookout launcher, downloaded from Lookout. Open this file to start Lookout in a blank tab.
-     It checks that Lookout is answering first, waits while it wakes up, and only then opens it. -->
-<iframe id="frame" title="Launcher" allow="fullscreen; autoplay; encrypted-media; picture-in-picture; clipboard-read; clipboard-write"></iframe>
+<!-- Lookout launcher, downloaded from Lookout. Open this file and Lookout runs right inside it.
+     It checks that Lookout is answering first, and waits while it wakes up. If this browser won't let
+     Lookout keep you signed in inside a file, Lookout offers its blank-tab launcher instead. -->
+<iframe id="frame" title="Launcher" allow="fullscreen; autoplay; encrypted-media; picture-in-picture; clipboard-read; clipboard-write; microphone; storage-access"></iframe>
 <div id="card" role="status">
   <div class="box">
     <h1>Lookout</h1>
@@ -45,6 +46,7 @@
   // Change this if your Lookout address is different.
   var DEFAULT_URL = "https://lookoutpublic.onrender.com/";
   var KEY = "lookout-launch-url-private";
+  var START = ""; // "" runs Lookout inside this file; "go" shows the Launch button for a blank tab
   var $ = function (id) { return document.getElementById(id); };
   function base(u) { try { var x = new URL(u); return /^https?:$/.test(x.protocol) ? x.origin + "/" : ""; } catch (e) { return ""; } }
   var saved = "";
@@ -67,7 +69,7 @@
   function open(url) {
     $("card").classList.remove("show");
     $("frame").classList.add("on");
-    $("frame").src = url + "go";
+    $("frame").src = url + START;
   }
   // Tries each address in turn, for up to about 90 seconds, so a sleeping site has time to wake.
   function start(list) {

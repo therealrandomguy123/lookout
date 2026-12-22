@@ -336,12 +336,12 @@ function switchToPriority() {
   location.href = url + (window.top === window.self ? location.pathname : "/");
 }
 // "own" is this Lookout's launcher (yours is just called Lookout); "priority" is the priority one, for people who have it.
-function downloadLauncher(kind = "own") {
+function downloadLauncher(kind = "own", blank = false) {
   // A hidden frame downloads the file without leaving this page.
-  const f = Object.assign(document.createElement("iframe"), { hidden: true, src: "/download/launcher/" + kind });
+  const f = Object.assign(document.createElement("iframe"), { hidden: true, src: "/download/launcher/" + kind + (blank ? "?style=blank" : "") });
   document.body.append(f);
   setTimeout(() => f.remove(), 60_000);
-  toast("Downloading the launcher. Open the file to start Lookout in a blank tab.");
+  toast(blank ? "Downloading the launcher. Open the file to start Lookout in a blank tab." : "Downloading Lookout. Open the file and Lookout runs right inside it.");
 }
 async function priorityOffer(force = false) {
   const url = Cloud.me?.priority;
@@ -449,9 +449,7 @@ function drawShareButton() { $("sharedock").hidden = !(shareLink() && set.showSh
 const YT_MARK = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1.5" y="4.5" width="21" height="15" rx="4.5" fill="#ff1f1f"/><path d="M10 8.6v6.8l5.8-3.4z" fill="#fff"/></svg>';
 $("ytpill").innerHTML = YT_MARK + "<span>YouTube</span>";
 $("ytpill").onclick = () => openYouTube();
-function drawYouTubeButton() { $("ytdock").hidden = !set.showYouTube; $("maildock").hidden = !set.showMail; }
-$("mailpill").innerHTML = icon("mail") + "<span>Temp mail</span>";
-$("mailpill").onclick = () => openInternal("lookout://mail");
+function drawYouTubeButton() { $("ytdock").hidden = !set.showYouTube; }
 function drawChatButton() {
   const on = !!(Cloud.me?.chat && set.showChat);
   $("chatbtn").hidden = !on;
@@ -524,7 +522,7 @@ function drawHome() {
   $("notesdock").hidden = !set.showNotes;
   if (!set.showNotes) $("notes").hidden = true;
   drawYouTubeButton();
-  $("cards").hidden = !set.showNotes && !set.showWeather && !set.showYouTube && !set.showMail && !(Cloud.me?.chat && set.showChat) && !(shareLink() && set.showShare);
+  $("cards").hidden = !set.showNotes && !set.showWeather && !set.showYouTube && !(Cloud.me?.chat && set.showChat) && !(shareLink() && set.showShare);
   drawQuick();
   if (document.activeElement !== $("notepad")) $("notepad").value = profile.notes;
   drawClock();

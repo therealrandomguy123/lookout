@@ -494,7 +494,6 @@ const INTERNAL = {
   "lookout://chat": { path: "/chat", title: "Chat", icon: "chat" }, "lookout://admin": { path: "/admin", title: "Admin", icon: "shield" },
   "lookout://youtube": { path: "/youtube", title: "YouTube", allow: "autoplay; fullscreen; encrypted-media; picture-in-picture; clipboard-write" },
   "lookout://ai": { path: "/ai", title: "AI", icon: "spark", allow: "microphone; clipboard-write" },
-  "lookout://mail": { path: "/mail", title: "Temp mail", icon: "mail" },
 };
 // ---------- the AI ----------
 // "Ask AI about this page" copies the text of the page you're on (or what you've selected) and
@@ -879,7 +878,7 @@ const actions = {
     draw();
     toast(had ? "Removed from your start page" : "Added to your start page");
   },
-  history: () => openHistory(), settings: () => openSettings(), cloak: () => openCloak(), help: () => openShortcuts(), chat: () => (Cloud.me?.chat ? openChat() : toast("The chat isn't set up on this Lookout.")), youtube: () => openYouTube(), mail: () => openInternal("lookout://mail"), ai: () => openAI(), askPage: () => askAboutPage(),
+  history: () => openHistory(), settings: () => openSettings(), cloak: () => openCloak(), help: () => openShortcuts(), chat: () => (Cloud.me?.chat ? openChat() : toast("The chat isn't set up on this Lookout.")), youtube: () => openYouTube(), ai: () => openAI(), askPage: () => askAboutPage(),
   reconnect: () => heal("manual", { force: true }),
   toggleTabs: () => { set.hideTabs = !set.hideTabs; drawTabsToggle(); toast(set.hideTabs ? `Tabs hidden. ${keyFor("toggleTabs")} or the tabs button brings them back.` : "Tabs showing"); },
   full: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()),
@@ -1068,5 +1067,10 @@ Sky.start($("sky"), { spot: [0.72, 0.38] });
 })().catch((e) => {
   console.error(e);
   failed = e.message.startsWith("This browser") ? e.message : "The browser could not start. Reload the page to try again.";
+  // Inside a launcher file, some browsers don't allow what Lookout needs. The blank-tab launcher always works.
+  let foreign = false;
+  try { foreign = window.top !== window.self && !window.top.location.href; } catch { foreign = true; }
+  if (foreign) failed = "This browser won't run Lookout inside this file. Use the blank-tab launcher instead: it opens Lookout in a blank tab, where it always works.";
   $("notice").textContent = failed;
+  if (foreign) $("notice").append(Object.assign(document.createElement("button"), { type: "button", className: "main", textContent: "Use the blank-tab launcher", style: "margin-left:.8rem", onclick: () => location.assign("/go") }));
 });
